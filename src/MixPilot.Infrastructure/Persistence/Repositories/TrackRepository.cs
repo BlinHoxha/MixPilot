@@ -46,6 +46,13 @@ public sealed class TrackRepository(MixPilotDbContext context, ILogger<TrackRepo
         }
         if (query.MinBpm is { } min) tracks = tracks.Where(t => t.Bpm >= min);
         if (query.MaxBpm is { } max) tracks = tracks.Where(t => t.Bpm <= max);
+        tracks = query.Missing switch
+        {
+            TrackMissingField.Energy => tracks.Where(t => t.Energy == null),
+            TrackMissingField.Bpm => tracks.Where(t => t.Bpm == null),
+            TrackMissingField.Key => tracks.Where(t => t.MusicalKey == null),
+            _ => tracks
+        };
         int count = await tracks.CountAsync(ct);
         bool asc = query.Direction == OrderDirection.Asc;
         IOrderedQueryable<Track> ordered = query.SortBy switch

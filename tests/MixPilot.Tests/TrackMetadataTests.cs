@@ -134,6 +134,90 @@ public sealed class TrackMetadataTests(ApiFactory factory) : IClassFixture<ApiFa
         Assert.Empty((await Data<PageResponse<TrackResponse>>(await other.GetAsync("/api/v1/tracks?tag=Late%20Night"))).Items);
     }
 
+    [Theory]
+    [InlineData("energy")]
+    [InlineData("bpm")]
+    [InlineData("key")]
+    public async Task Missing_metadata_filters_intersect_before_count_sort_and_paging_and_isolate_owners(string missing)
+    {
+        using var client = factory.Client(Guid.NewGuid().ToString());
+        async Task<TrackResponse> Create(HttpClient owner, string title, string genre = "House",
+            bool complete = false, bool allUnknown = false, string subgenre = "Deep House", string tag = "Late Night") =>
+            await Data<TrackResponse>(await owner.PostAsJsonAsync("/api/v1/tracks", new CreateTrackRequest
+            {
+                Artist = "A", Title = title, DurationSeconds = 300, AuthorizationConfirmed = true,
+                Genre = genre, Subgenre = subgenre, Tags = [tag],
+                Energy = allUnknown || (!complete && missing == "energy") ? null : 5,
+                Bpm = allUnknown || (!complete && missing == "bpm") ? null : 124,
+                MusicalKey = allUnknown || (!complete && missing == "key") ? null : "8A"
+            }));
+        var first = await Create(client, "A Needle");
+        var second = await Create(client, "B Needle", subgenre: "Tech House", tag: "Peak");
+        var third = await Create(client, "C Needle", genre: "Techno");
+        var fourth = await Create(client, "D Other");
+        var complete = await Create(client, "E Needle", complete: true);
+        var unknown = await Create(client, "F Unknown", allUnknown: true);
+        using var other = factory.Client(Guid.NewGuid().ToString());
+        var foreign = await Create(other, "0 Needle", allUnknown: true);
+
+        var expected = new[] { first.Id, second.Id, third.Id, fourth.Id, unknown.Id };
+        var found = new List<Guid>();
+        for (int number = 1; number <= 3; number++)
+        {
+            var page = await Data<PageResponse<TrackResponse>>(await client.GetAsync(
+                $"/api/v1/tracks?missing={missing}&sortBy=title&direction=asc&pageSize=2&pageNumber={number}"));
+            Assert.Equal(5, page.TotalCount); Assert.Equal(3, page.TotalPages);
+            Assert.Equal(number, page.PageNumber); Assert.Equal(2, page.PageSize);
+            Assert.Equal(number < 3 ? 2 : 1, page.Items.Count());
+            found.AddRange(page.Items.Select(t => t.Id));
+        }
+        Assert.Equal(expected, found);
+        var beyond = await Data<PageResponse<TrackResponse>>(await client.GetAsync(
+            $"/api/v1/tracks?missing={missing}&pageSize=2&pageNumber=4"));
+        Assert.Equal(5, beyond.TotalCount); Assert.Empty(beyond.Items);
+        var all = await Data<PageResponse<TrackResponse>>(await client.GetAsync("/api/v1/tracks?sortBy=title&direction=asc"));
+        Assert.Equal(6, all.TotalCount);
+        Assert.Equal(new[] { first.Id, second.Id, third.Id, fourth.Id, complete.Id, unknown.Id }, all.Items.Select(t => t.Id));
+
+        string combined = $"/api/v1/tracks?missing={missing}&search=needle&genre=HOUSE&sortBy=title&direction=desc&pageSize=1";
+        var combinedFirst = await Data<PageResponse<TrackResponse>>(await client.GetAsync(combined));
+        Assert.Equal(2, combinedFirst.TotalCount); Assert.Equal(2, combinedFirst.TotalPages);
+        Assert.Equal(second.Id, Assert.Single(combinedFirst.Items).Id);
+        var combinedSecond = await Data<PageResponse<TrackResponse>>(await client.GetAsync(combined + "&pageNumber=2"));
+        Assert.Equal(2, combinedSecond.TotalCount); Assert.Equal(first.Id, Assert.Single(combinedSecond.Items).Id);
+        var metadata = await Data<PageResponse<TrackResponse>>(await client.GetAsync(
+            combined + "&subgenre=deep%20house&tag=late%20night"));
+        Assert.Equal(1, metadata.TotalCount); Assert.Equal(first.Id, Assert.Single(metadata.Items).Id);
+        var bpmRange = await Data<PageResponse<TrackResponse>>(await client.GetAsync(
+            combined + "&minBpm=120&maxBpm=130"));
+        Assert.Equal(missing == "bpm" ? 0 : 2, bpmRange.TotalCount);
+        if (missing == "bpm") Assert.Empty(bpmRange.Items);
+        else Assert.Equal(second.Id, Assert.Single(bpmRange.Items).Id);
+        var outsider = await Data<PageResponse<TrackResponse>>(await other.GetAsync($"/api/v1/tracks?missing={missing}"));
+        Assert.Equal(1, outsider.TotalCount); Assert.Equal(foreign.Id, Assert.Single(outsider.Items).Id);
+    }
+
+    [Theory]
+    [InlineData("unknown")]
+    [InlineData("999")]
+    [InlineData("-1")]
+    [InlineData("energyAndBpm")]
+    public async Task Invalid_missing_metadata_uses_the_query_validation_problem_response(string missing)
+    {
+        using var client = factory.Client(Guid.NewGuid().ToString());
+        foreach (var (field, value) in new[] { ("missing", missing), ("sortBy", "unknown") })
+        {
+            var response = await client.GetAsync($"/api/v1/tracks?{field}={Uri.EscapeDataString(value)}");
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.Equal("application/problem+json", response.Content.Headers.ContentType!.MediaType);
+            var problem = (await response.Content.ReadFromJsonAsync<JsonObject>())!;
+            Assert.Equal("validation_failed", problem["code"]!.GetValue<string>());
+            Assert.Equal(400, problem["status"]!.GetValue<int>());
+            Assert.Contains(problem["errors"]!.AsObject(), error =>
+                string.Equals(error.Key, field, StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
     [Fact]
     public async Task Csv_imports_metadata_and_rejects_bad_dates_tags_and_lengths_atomically()
     {

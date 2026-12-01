@@ -6,6 +6,7 @@ public enum SourceType { MyLibrary, ExternalReference, LicensedCatalog, Platform
 public enum PlanningMode { Planning, Mixable }
 public enum EnergyCurveType { GradualBuild, Wave, PeakAndCooldown, HighEnergy, WarmUp }
 public enum TrackSort { Title, Artist, Bpm, CreatedAt, ReleaseDate }
+public enum TrackMissingField { Energy, Bpm, Key }
 public enum OrderDirection { Asc, Desc }
 
 public class TrackWriteRequest : IValidatableObject
@@ -69,6 +70,7 @@ public sealed class TrackQuery : PageQuery, IValidatableObject
     [StringLength(40)] public string? Tag { get; init; }
     [Range(20, 300)] public decimal? MinBpm { get; init; }
     [Range(20, 300)] public decimal? MaxBpm { get; init; }
+    [EnumDataType(typeof(TrackMissingField))] public TrackMissingField? Missing { get; init; }
     [EnumDataType(typeof(TrackSort))] public TrackSort SortBy { get; init; } = TrackSort.CreatedAt;
     [EnumDataType(typeof(OrderDirection))] public OrderDirection Direction { get; init; } = OrderDirection.Desc;
     public IEnumerable<ValidationResult> Validate(ValidationContext context)

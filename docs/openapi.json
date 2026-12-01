@@ -2893,6 +2893,13 @@
             }
           },
           {
+            "name": "Missing",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/TrackMissingField"
+            }
+          },
+          {
             "name": "SortBy",
             "in": "query",
             "schema": {
@@ -4842,6 +4849,14 @@
           "externalReference",
           "licensedCatalog",
           "platformOriginal"
+        ],
+        "type": "string"
+      },
+      "TrackMissingField": {
+        "enum": [
+          "energy",
+          "bpm",
+          "key"
         ],
         "type": "string"
       },

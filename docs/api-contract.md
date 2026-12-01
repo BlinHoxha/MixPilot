@@ -74,6 +74,7 @@ tags remain after normalization; each is at most 40 characters and cannot contai
 `tag` filters match exactly, case-insensitively; `tag` normalizes whitespace and matches a
 whole tag, so `house` does not match `deep house`. Use `sortBy=releaseDate` with either
 `direction=asc` or `direction=desc`; undated tracks sort last, followed by the ID tie-breaker.
+Use `missing=energy`, `missing=bpm` or `missing=key` to list tracks lacking that value, combined with the other filters, sorting and paging; `missing=energy` finds tracks that need energy before set planning.
 
 CSV requires `artist,title,durationSeconds`. Optional columns are `version,bpm,musicalKey,energy,
 genre,mood,hasVocals,album,label,releaseDate,subgenre,tags`. Release dates must be full invariant
