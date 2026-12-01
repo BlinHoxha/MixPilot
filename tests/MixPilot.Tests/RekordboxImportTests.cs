@@ -34,6 +34,8 @@ public sealed class RekordboxImportTests(ApiFactory factory) : IClassFixture<Api
         { Content = new StringContent(xml, Encoding.UTF8, mediaType) };
         if (key is not null) request.Headers.Add("Idempotency-Key", key);
         if (chunked) request.Headers.TransferEncodingChunked = true;
+        // Let Kestrel reject an oversized Content-Length before the client sends the body.
+        if (!chunked) request.Headers.ExpectContinue = true;
         return await client.SendAsync(request);
     }
 
