@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.AspNetCore.Http.Metadata;
 using MixPilot.Application.Abstractions.Persistence;
 using MixPilot.Domain;
 
@@ -31,7 +32,8 @@ public sealed class IdempotentAttribute : Attribute, IAsyncResourceFilter
         var clock = http.RequestServices.GetRequiredService<TimeProvider>();
         var now = clock.GetUtcNow();
         var route = context.ActionDescriptor.AttributeRouteInfo?.Template ?? http.Request.Path.Value ?? "";
-        var bodyHash = await HashBody(http.Request, http.RequestAborted);
+        long bodyLimit = http.GetEndpoint()?.Metadata.GetMetadata<IRequestSizeLimitMetadata>()?.MaxRequestBodySize ?? MaxRequestBytes;
+        var bodyHash = await HashBody(http.Request, bodyLimit, http.RequestAborted);
         var existing = await store.Find(key, http.RequestAborted);
         if (existing is not null && existing.ExpiresAt <= now)
         {
@@ -110,12 +112,25 @@ public sealed class IdempotentAttribute : Attribute, IAsyncResourceFilter
         finally { http.Response.Body = originalBody; }
     }
 
-    private static async Task<string> HashBody(HttpRequest request, CancellationToken ct)
+    private static async Task<string> HashBody(HttpRequest request, long limit, CancellationToken ct)
     {
-        request.EnableBuffering(bufferThreshold: 64 * 1024, bufferLimit: MaxRequestBytes);
-        using var buffer = new MemoryStream();
-        await request.Body.CopyToAsync(buffer, ct);
+        if (request.ContentLength > limit) throw BodyTooLarge();
+        // Read at most one byte beyond the limit, including chunked requests. Leave room for
+        // that byte in the replay buffer so a size violation gets a deliberate 413, not an IO error.
+        request.EnableBuffering(bufferThreshold: 64 * 1024, bufferLimit: limit + 1);
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer = new byte[32 * 1024];
+        long total = 0;
+        int read;
+        while ((read = await request.Body.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, limit + 1 - total)), ct)) != 0)
+        {
+            total += read;
+            if (total > limit) throw BodyTooLarge();
+            hash.AppendData(buffer, 0, read);
+        }
         request.Body.Position = 0;
-        return Convert.ToHexString(SHA256.HashData(buffer.GetBuffer().AsSpan(0, (int)buffer.Length)));
+        return Convert.ToHexString(hash.GetHashAndReset());
     }
+
+    private static RuleViolation BodyTooLarge() => new("request_too_large", "The request body exceeds the endpoint limit.", 413);
 }

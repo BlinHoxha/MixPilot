@@ -2,6 +2,7 @@ using Microsoft.OpenApi.Models;
 using System.Reflection;
 using MixPilot.Contracts;
 using Swashbuckle.AspNetCore.SwaggerGen;
+using MixPilot.Api.Controllers;
 
 namespace MixPilot.Api;
 
@@ -19,6 +20,24 @@ public sealed class ApiContractOperationFilter : IOperationFilter
                 Schema = new OpenApiSchema { Type = "string", MinLength = 1, MaxLength = 100, Pattern = "^[A-Za-z0-9_-]+$" }
             });
         var schema = context.SchemaGenerator.GenerateSchema(typeof(ApiProblemResponse), context.SchemaRepository);
+        if (context.MethodInfo.DeclaringType == typeof(ImportsController) && context.MethodInfo.Name == nameof(ImportsController.ImportRekordbox))
+        {
+            // The action streams Request.Body directly, so API Explorer has no bound body parameter.
+            operation.RequestBody = new OpenApiRequestBody
+            {
+                Required = true,
+                Content =
+                {
+                    ["application/xml"] = new() { Schema = new() { Type = "string", Format = "binary" } },
+                    ["text/xml"] = new() { Schema = new() { Type = "string", Format = "binary" } }
+                }
+            };
+            operation.Responses["413"] = new OpenApiResponse
+            {
+                Description = "Request body exceeds 16 MiB",
+                Content = { ["application/problem+json"] = new() { Schema = schema } }
+            };
+        }
         if (operation.Responses.ContainsKey("503"))
             operation.Responses["503"] = new OpenApiResponse
             {

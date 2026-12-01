@@ -32,7 +32,7 @@ public sealed class IdempotencyTests(ApiFactory factory) : IClassFixture<ApiFact
         (await response.Content.ReadFromJsonAsync<JsonObject>())!["code"]!.GetValue<string>();
 
     [Fact]
-    public async Task OpenApi_documents_header_on_exactly_five_operations()
+    public async Task OpenApi_documents_header_on_exactly_six_operations()
     {
         using var client = factory.Client(Guid.NewGuid().ToString());
         var document = await client.GetFromJsonAsync<JsonObject>("/swagger/v1/swagger.json");
@@ -46,7 +46,7 @@ public sealed class IdempotencyTests(ApiFactory factory) : IClassFixture<ApiFact
             .OrderBy(value => value).ToArray();
         Assert.Equal(new[]
         {
-            "POST /api/v1/collections", "POST /api/v1/imports/csv",
+            "POST /api/v1/collections", "POST /api/v1/imports/csv", "POST /api/v1/imports/rekordbox",
             "POST /api/v1/set-generation-jobs", "POST /api/v1/sets/generate", "POST /api/v1/tracks"
         }, withHeader);
     }
@@ -258,6 +258,7 @@ public sealed class IdempotencyTests(ApiFactory factory) : IClassFixture<ApiFact
         public Task<TrackResponse> Update(Guid id, UpdateTrackRequest request, CancellationToken ct) => inner.Update(id, request, ct);
         public Task Delete(Guid id, int revision, CancellationToken ct) => inner.Delete(id, revision, ct);
         public Task<ImportResponse> Import(CsvImportRequest request, CancellationToken ct) => inner.Import(request, ct);
+        public Task<RekordboxImportResponse> ImportRekordbox(Stream xml, bool authorizationConfirmed, CancellationToken ct) => inner.ImportRekordbox(xml, authorizationConfirmed, ct);
     }
 
     private sealed class FailingSaveTrackService(MixPilotDbContext db) : ITrackService
@@ -274,6 +275,7 @@ public sealed class IdempotencyTests(ApiFactory factory) : IClassFixture<ApiFact
         public Task<TrackResponse> Update(Guid id, UpdateTrackRequest request, CancellationToken ct) => throw new NotSupportedException();
         public Task Delete(Guid id, int revision, CancellationToken ct) => throw new NotSupportedException();
         public Task<ImportResponse> Import(CsvImportRequest request, CancellationToken ct) => throw new NotSupportedException();
+        public Task<RekordboxImportResponse> ImportRekordbox(Stream xml, bool authorizationConfirmed, CancellationToken ct) => throw new NotSupportedException();
     }
 
     private sealed class FailureGate { public int Remaining = 1; }
@@ -287,5 +289,6 @@ public sealed class IdempotencyTests(ApiFactory factory) : IClassFixture<ApiFact
         public Task<TrackResponse> Update(Guid id, UpdateTrackRequest request, CancellationToken ct) => inner.Update(id, request, ct);
         public Task Delete(Guid id, int revision, CancellationToken ct) => inner.Delete(id, revision, ct);
         public Task<ImportResponse> Import(CsvImportRequest request, CancellationToken ct) => inner.Import(request, ct);
+        public Task<RekordboxImportResponse> ImportRekordbox(Stream xml, bool authorizationConfirmed, CancellationToken ct) => inner.ImportRekordbox(xml, authorizationConfirmed, ct);
     }
 }

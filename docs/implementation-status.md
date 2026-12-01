@@ -10,7 +10,7 @@ This increment is a functioning **backend foundation and personal-library planni
 | FR-002 DJ profile | Basic display name, genre, BPM range, vocal preference; richer profile later |
 | FR-003 personal library | Metadata CRUD, search/pagination and owner isolation |
 | FR-004 upload/registration | Authorized metadata registration only; no media upload |
-| FR-005 bulk import | Atomic bounded CSV import; other DJ formats later |
+| FR-005 bulk import | Atomic bounded CSV import and Rekordbox collection XML import (up to 5,000 tracks, 16 MiB); Mixed In Key comment energy and file-location metadata; Serato and playlist import later |
 | FR-006 duplicate detection | Normalized artist/title/version detection; explicit keepDuplicate on manual writes; no merge workflow |
 | FR-007 track metadata | Artist/title/version, duration/BPM/key/energy/genre/mood/vocals; album, label, release date, subgenre and tags; frontend editing in MP-FE-003 |
 | FR-008 audio analysis | Deferred; manual metadata supported |
@@ -55,7 +55,7 @@ Development can use the loopback-only AI-Framework Ollama adapter for structured
 
 ## Verification and release gaps
 
-The automated suite covers domain rules, relational CRUD and constraints, authenticated owner boundaries, duplicate/CSV validation, stale and concurrent writes, saved versions/locks, OpenAPI drift, architecture boundaries and PostgreSQL migration/model generation.
+The automated suite covers domain rules, relational CRUD and constraints, authenticated owner boundaries, duplicate/CSV validation, Rekordbox XML mapping and DTD rejection, import atomicity and limits, Kestrel request-size enforcement, stale and concurrent writes, saved versions/locks, OpenAPI drift, architecture boundaries and PostgreSQL migration/model generation.
 
 The [Backend checks workflow](../.github/workflows/backend.yml) runs on pushes and pull requests on `ubuntu-latest` with the .NET 10 SDK. It checks out MixPilot, Framework and AI-Framework as sibling folders, with the shared libraries pinned by `FRAMEWORK_REF` and `AI_FRAMEWORK_REF` in the workflow. It restores local tools and the solution, builds in Release, runs the test suite with a TRX result file, and runs `dotnet ef migrations has-pending-model-changes`. It uploads test results when a step fails. Hosted CI does not exercise a live PostgreSQL server, identity provider or external service. See the README's [Backend checks guidance](../README.md#continuous-integration) for updating the dependency pins.
 

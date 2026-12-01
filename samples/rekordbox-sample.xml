@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic metadata only: 10 unique valid tracks, one duplicate and one invalid entry. -->
+<DJ_PLAYLISTS Version="1.0.0">
+  <PRODUCT Name="Synthetic MixPilot sample" Version="1.0" Company="Example" />
+  <COLLECTION Entries="12">
+    <TRACK TrackID="1" Name="Paper Sunrise" Artist="Mira Example" Mix="Original" TotalTime="300" AverageBpm="124" Tonality="Am" Genre="House" Album="Imaginary Hours" Label="Fictional Records" Year="2024" Comments="8A - Energy 6" Location="file://localhost/C:/Music/Paper%20Sunrise.wav">
+      <TEMPO Inizio="0" Bpm="124" Metro="4/4" Battito="1" />
+      <POSITION_MARK Name="Intro" Type="0" Start="0" Num="0" />
+    </TRACK>
+    <TRACK TrackID="2" Name="Cardboard Skyline" Artist="Noah Demo" TotalTime="320" AverageBpm="125.5" Tonality="C" Genre="House" Album="Model City" Label="Fictional Records" Comments="Energy 10" Location="file://localhost/C:/Music/Cardboard%20Skyline.mp3" />
+    <TRACK TrackID="3" Name="Glass Orchard" Artist="Ari Sample" TotalTime="280" Tonality="1m" Genre="House" Comments="energy:3" Location="file://localhost/C:/Music/Glass%20Orchard.wav" />
+    <TRACK TrackID="4" Name="Velvet Compass" Artist="Lena Placeholder" TotalTime="360" AverageBpm="19" Tonality="6d" Genre="Downtempo" Location="file://localhost/C:/Music/Velvet%20Compass.wav" />
+    <TRACK TrackID="5" Name="Copper Clouds" Artist="Mira Example" TotalTime="240" AverageBpm="300" Tonality="11a" Genre="Techno" Comments="energy-9" Location="file://localhost/C:/Music/Copper%20Clouds.wav" />
+    <TRACK TrackID="6" Name="Folded Ocean" Artist="Noah Demo" TotalTime="310" AverageBpm="200" Tonality="unknown" Genre="Breaks" Rating="255" Comments="Practice only" Location="file://localhost/C:/Music/Folded%20Ocean.wav" />
+    <TRACK TrackID="7" Name="Silver Postcard" Artist="Ari Sample" TotalTime="290" AverageBpm="20" Tonality="Ebm" Genre="Ambient" Comments="Energy 11" Location="file://localhost/C:/Music/Silver%20Postcard.wav" />
+    <TRACK TrackID="8" Name="Painted Station" Artist="Lena Placeholder" TotalTime="330" AverageBpm="20.01" Tonality="F# minor" Genre="Ambient" Comments="Energy 1" Location="file://localhost/C:/Music/Painted%20Station.wav" />
+    <TRACK TrackID="9" Name="Neon Bookmark" Artist="Mira Example" TotalTime="270" AverageBpm="301" Tonality="12d" Genre="House" Comments="Energy 7" Location="file://localhost/C:/Music/Neon%20Bookmark.wav" />
+    <TRACK TrackID="10" Name="Quiet Geometry" Artist="Noah Demo" TotalTime="340" AverageBpm="130" Tonality="D#m" Genre="Techno" Location="file://localhost/C:/Music/Quiet%20Geometry.wav" />
+    <TRACK TrackID="11" Name=" paper sunrise " Artist=" mira example " Mix=" original " TotalTime="999" AverageBpm="126" Tonality="9A" Comments="Energy 8" />
+    <TRACK TrackID="12" Name="Invalid Duration" Artist="Ari Sample" TotalTime="not-a-duration" />
+  </COLLECTION>
+  <PLAYLISTS><NODE Type="0" Name="ROOT"><NODE Type="1" Name="Example"><TRACK Key="1" /></NODE></NODE></PLAYLISTS>
+</DJ_PLAYLISTS>

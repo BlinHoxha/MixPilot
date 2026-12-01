@@ -7,7 +7,7 @@ Personal music-library management and deterministic DJ set planning, built on th
 - ASP.NET Core API with versioned `/api/v1` routes and generated OpenAPI.
 - Shared request/response DTOs, Framework `CommonResult<T>` and `PageResponse<T>`, structured Problem Details, bounded pagination, and optimistic concurrency.
 - Owner-isolated track metadata CRUD, authorization declarations, duplicate detection, collections and DJ profiles.
-- Atomic CSV imports of up to 500 records; a synthetic 60-track sample catalog.
+- Atomic CSV imports of up to 500 records and Rekordbox XML imports of up to 5,000 tracks; synthetic sample catalogs.
 - BPM, Camelot key, genre and energy scoring; whole-track duration planning; explicit rights filtering.
 - Saved sets, manual reorder/remove/replace/lock, regeneration around locked positions, and immutable version snapshots.
 - Optional set explanations through Framework KnowledgeAnswerService and IChatModel, with owner-scoped evidence and citations.
@@ -140,6 +140,11 @@ Keep the returned set ID and revision. `PUT /api/v1/sets/{id}/tracks` accepts th
 The engine uses a deterministic greedy heuristic, not a global optimizer. It considers tracks with known BPM and energy, uses exact case-insensitive genre/mood constraints, and fills up to 110% of the target duration. Underfilled results carry warnings. Durations are sums of whole tracks, not rendered-mix durations. Assess musical quality with real DJ listening tests.
 
 ## Web and mobile handoff
+
+Rekordbox collections can be imported as raw XML at
+`POST /api/v1/imports/rekordbox?authorizationConfirmed=true` (16 MiB limit). See the
+[mapping and retry rules](docs/api-contract.md#rekordbox-collection-xml-import) and the synthetic
+[`samples/rekordbox-sample.xml`](samples/rekordbox-sample.xml). File locations are metadata only.
 
 The sibling `MixPilot.Frontend` workspace has a React web app and Expo mobile preview. Both use this API through its checked-in `docs/openapi.json` snapshot and generated client. See the [API contract](docs/api-contract.md) and [OpenAPI document](docs/openapi.json). No frontend toolchain is required to build this backend.
 

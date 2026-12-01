@@ -15,7 +15,7 @@ Both React web and React Native/Expo clients use `/api/v1`. No client-specific d
 - Empty-body status responses, including 401 authentication challenges, 403 authorization failures and unmatched-route 404s, also use problem JSON regardless of `Accept`. Their codes are `authentication_required`, `forbidden` and `not_found` respectively.
 - Clients branch on status and `code`, not localized messages. Example codes: `validation_failed`, `duplicate_track`, `revision_conflict`, `resource_in_use`, `no_eligible_tracks`, `locked_track_unavailable`, `locked_position_unreachable`.
 - New profile/collection writes use `expectedRevision: 0`; updates use the last fetched revision. Stale writes return 409. Clients re-fetch and offer reconciliation; do not silently overwrite.
-- GET requests may be retried. The five POST operations for tracks, collections, CSV imports, synchronous set generation and set-generation jobs accept an optional owner-scoped `Idempotency-Key` header for safe retries after an ambiguous network failure. Keys are 1-100 ASCII letters, digits, underscores or hyphens and expire after 24 hours. The same key, route and raw body replays the original status and JSON body with `Idempotent-Replayed: true`; a different route or body returns 422 `idempotency_key_reused`, and a pending request returns 409 `idempotency_in_progress`. Without a key, mutations retain their existing behavior. A crash between the business commit and marking a key completed can leave it pending until expiry. CSV sequential re-imports skip normalized duplicates.
+- GET requests may be retried. The six POST operations for tracks, collections, CSV imports, Rekordbox imports, synchronous set generation and set-generation jobs accept an optional owner-scoped `Idempotency-Key` header for safe retries after an ambiguous network failure. Keys are 1-100 ASCII letters, digits, underscores or hyphens and expire after 24 hours. The same key, route and raw body replays the original status and JSON body with `Idempotent-Replayed: true`; a different route or body returns 422 `idempotency_key_reused`, and a pending request returns 409 `idempotency_in_progress`. Without a key, mutations retain their existing behavior. A crash between the business commit and marking a key completed can leave it pending until expiry. CSV and Rekordbox sequential re-imports skip normalized duplicates.
 
 Pagination is one-based: `pageNumber=1&pageSize=20` with a maximum size of 100. Data contains `items`, `pageNumber`, `pageSize`, `totalCount`, and `totalPages`. Sorting always adds an ID tie-breaker. Pages can shift as the library changes; cursor paging for high-volume discovery is a later contract.
 
@@ -32,6 +32,7 @@ Pagination is one-based: `pageNumber=1&pageSize=20` with a maximum size of 100. 
 | GET/POST | `/api/v1/tracks` | Search/page or authorized metadata registration |
 | GET/PUT/DELETE | `/api/v1/tracks/{id}` | Detail, revisioned correction or removal |
 | POST | `/api/v1/imports/csv` | Bounded atomic metadata import |
+| POST | `/api/v1/imports/rekordbox?authorizationConfirmed=true` | Raw Rekordbox collection XML, bounded atomic metadata import |
 | GET/POST | `/api/v1/collections` | Page or create collections |
 | GET/PUT/DELETE | `/api/v1/collections/{id}` | Ordered membership and revisioned edits |
 | GET/PUT | `/api/v1/me/profile` | DJ preferences |
@@ -80,6 +81,71 @@ genre,mood,hasVocals,album,label,releaseDate,subgenre,tags`. Release dates must 
 API writes and CSV imports. Invalid metadata reports `CSV record N: …`, and the whole import
 is rejected before any track is saved. Existing CSVs without the new columns keep working.
 
+## Rekordbox collection XML import
+
+Export the collection from Rekordbox with **File > Export Collection in xml format**. Send the
+file bytes directly to `POST /api/v1/imports/rekordbox?authorizationConfirmed=true` with
+`Content-Type: application/xml` (also accepts `text/xml`). Do not send multipart or a JSON string.
+Missing or false authorization confirmation returns 422 `authorization_required`, including on
+idempotent replays. The declaration grants reference/planning only.
+
+This action alone permits a body up to **16 MiB (16,777,216 bytes)**; other endpoints retain
+the global **1 MiB** limit. Oversized bodies return 413 `application/problem+json` with code
+`request_too_large`. An import accepts at most 5,000 direct `TRACK` elements in
+`DJ_PLAYLISTS/COLLECTION`, counting invalid entries and duplicates toward that limit. DTDs and
+entities are prohibited. Malformed XML, a missing root/collection or too many tracks returns
+400 `rekordbox_invalid` with a short message that does not disclose XML content. Track children
+such as `TEMPO` and `POSITION_MARK`, and all `PLAYLISTS`, are ignored.
+
+| Rekordbox attribute | MixPilot field and mapping |
+| --- | --- |
+| `Name`, `Artist`, `Mix` | Trimmed title (required, max 300), artist (required, max 200), version (max 200) |
+| `TotalTime` | Required integer duration in seconds, 1–7200 |
+| `AverageBpm` | Invariant decimal BPM, 20–300 inclusive; otherwise unknown (`null`) |
+| `Genre`, `Album`, `Label` | Trimmed genre (max 100), album and label (max 200 each) |
+| `Tonality` | Camelot key, converted as below; unrecognized values are unknown |
+| `Comments` | Mixed In Key `Energy N`, case-insensitive, 1–10; optional `:` or `-` before the number; otherwise unknown |
+| `Location` | Trimmed `sourceUrl`, up to 2048 characters, otherwise unknown; stored without URI decoding or file access |
+| `Year` | Ignored: MixPilot requires full release dates, never a guessed month/day |
+
+Key conversion accepts Camelot `1A`–`12B` case-insensitively; classic minor suffixes `m`, `min`
+and `minor`; and Open Key `1m`–`12m` / `1d`–`12d`. The classic wheel is:
+
+| Camelot number | Minor (A) | Major (B) |
+| --- | --- | --- |
+| 1 | Abm / G#m | B |
+| 2 | Ebm / D#m | F# / Gb |
+| 3 | Bbm / A#m | Db / C# |
+| 4 | Fm | Ab / G# |
+| 5 | Cm | Eb / D# |
+| 6 | Gm | Bb / A# |
+| 7 | Dm | F |
+| 8 | Am | C |
+| 9 | Em | G |
+| 10 | Bm | D |
+| 11 | F#m / Gbm | A |
+| 12 | Dbm / C#m | E |
+
+For Open Key number `n`, the Camelot number is `((n + 6) % 12) + 1`; `m` maps to A and `d`
+to B (for example `1m = 8A`, `6d = 1B`, `12m = 7A`). Energy is read only from the MIK
+comment convention: `8A - Energy 6`, `Energy 10` and `energy:3` are examples. `Energy 11`,
+ratings and colors do not supply energy. Mood, subgenre, tags and vocals remain unset.
+
+Rows missing title/artist/valid duration or exceeding text limits are skipped and counted.
+Duplicates use normalized artist/title/version against this owner's library and earlier valid
+rows in the same file; existing tracks are never changed. Valid new tracks are `myLibrary`
+with a current authorization declaration and `canReference: true`; no media permissions are
+granted. If the existing library plus all new tracks would exceed 5,000, the import returns
+422 `library_limit` and saves nothing. Parsing and validation finish before one atomic write.
+
+The success envelope contains `createdCount`, `skippedDuplicateCount`, `skippedInvalidCount`,
+`missingBpmCount`, `missingKeyCount`, `missingEnergyCount` and `createdTrackIds`. Missing counts
+refer only to created tracks. The synthetic `samples/rekordbox-sample.xml` creates 10 tracks,
+skips one duplicate and one invalid row, and reports missing counts 3/1/4 (BPM/key/energy).
+An unkeyed re-import creates zero and skips 11 duplicates plus the invalid row; a byte-identical
+request with the original idempotency key replays the original response. Capabilities include
+`rekordboxImport`. Serato, playlist-to-collection import and synchronization remain future work.
+
 ## Rights and availability
 
 Initial registrations are `myLibrary` with availability `registeredMetadata`. This does not claim that an audio file is uploaded, playable, downloadable or verified. The authorization declaration enables reference/planning only. Audio permissions default false and cannot be supplied through track-write requests. Metadata imports never download media.
@@ -112,4 +178,4 @@ Set generation now has persistent jobs. `POST /api/v1/set-generation-jobs` accep
 
 Analysis/discovery and large imports remain planned for persistent jobs. SignalR will send owner-scoped job-change notifications carrying job ID and revision, prompting re-fetch. Clients must recover by polling after reconnects and missed events. Native push is a separate delivery mechanism.
 
-No SignalR hub is implemented. Current CSV imports are synchronous and capped at 500 records/500,000 characters; body size is bounded by Kestrel to 1 MiB.
+No SignalR hub is implemented. CSV imports are synchronous and capped at 500 records/500,000 characters with a 1 MiB request limit. Rekordbox XML imports are synchronous and capped at 5,000 tracks/16 MiB on their action only.

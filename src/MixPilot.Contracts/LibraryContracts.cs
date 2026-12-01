@@ -126,3 +126,6 @@ public sealed class CsvImportRequest : IValidatableObject
 }
 
 public sealed record ImportResponse(int CreatedCount, int SkippedDuplicateCount, IReadOnlyList<Guid> CreatedTrackIds);
+
+public sealed record RekordboxImportResponse(int CreatedCount, int SkippedDuplicateCount, int SkippedInvalidCount,
+    int MissingBpmCount, int MissingKeyCount, int MissingEnergyCount, IReadOnlyList<Guid> CreatedTrackIds);

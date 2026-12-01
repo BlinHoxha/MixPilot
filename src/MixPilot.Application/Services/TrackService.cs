@@ -69,6 +69,33 @@ public sealed class TrackService(ITrackRepository repository, ICollectionReposit
         return new(created.Count, skipped, created);
     }
 
+    public async Task<RekordboxImportResponse> ImportRekordbox(Stream xml, bool authorizationConfirmed, CancellationToken ct)
+    {
+        if (!authorizationConfirmed) throw new RuleViolation("authorization_required", "Import requires an authorization declaration.");
+        var parsed = await RekordboxTrackReader.Read(xml, ct);
+        var catalog = await TrackCatalog.Load(EntityRepository, ct);
+        var identities = catalog.Select(t => t.IdentityKey).ToHashSet(StringComparer.Ordinal);
+        var pending = new List<Track>();
+        int duplicates = 0;
+        foreach (var row in parsed.Tracks)
+        {
+            var track = new Track
+            {
+                Id = Guid.NewGuid(), Source = SourceKind.MyLibrary, SourceUrl = row.SourceUrl,
+                AuthorizationDeclaredAt = Clock.GetUtcNow(), Rights = new() { CanReference = true }
+            };
+            Apply(track, row.Metadata);
+            if (!identities.Add(track.IdentityKey)) { duplicates++; continue; }
+            pending.Add(track);
+        }
+        if (catalog.Count + pending.Count > 5000)
+            throw new RuleViolation("library_limit", "A library is limited to 5,000 registered tracks.");
+        await PersistNewRange(pending, ct);
+        return new(pending.Count, duplicates, parsed.SkippedInvalidCount,
+            pending.Count(t => t.Bpm is null), pending.Count(t => t.MusicalKey is null), pending.Count(t => t.Energy is null),
+            pending.Select(t => t.Id).ToArray());
+    }
+
     private async Task CheckDuplicate(Track track, bool keepDuplicate, CancellationToken ct)
     {
         if (!keepDuplicate && await EntityRepository.IdentityExists(track.IdentityKey, track.Id, ct))

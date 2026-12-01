@@ -16,5 +16,15 @@ public sealed class ImportsController(ITrackService library) : ControllerBase
     [ProducesResponseType<CommonResult<ImportResponse>>(200)]
     public async Task<ActionResult<CommonResult<ImportResponse>>> Import(CsvImportRequest request, CancellationToken ct) =>
         CommonResult<ImportResponse>.Success(await library.Import(request, ct));
+
+    [HttpPost("rekordbox")]
+    [Consumes("application/xml", "text/xml")]
+    [RequestSizeLimit(16 * 1024 * 1024)]
+    [RequireImportAuthorization]
+    [Idempotent]
+    [ProducesResponseType<CommonResult<RekordboxImportResponse>>(200)]
+    public async Task<ActionResult<CommonResult<RekordboxImportResponse>>> ImportRekordbox(
+        [FromQuery] bool authorizationConfirmed, CancellationToken ct) =>
+        CommonResult<RekordboxImportResponse>.Success(await library.ImportRekordbox(Request.Body, authorizationConfirmed, ct));
 }
 

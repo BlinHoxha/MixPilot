@@ -11,5 +11,6 @@ public interface ITrackService
     Task<TrackResponse> Update(Guid id, UpdateTrackRequest request, CancellationToken ct);
     Task Delete(Guid id, int revision, CancellationToken ct);
     Task<ImportResponse> Import(CsvImportRequest request, CancellationToken ct);
+    Task<RekordboxImportResponse> ImportRekordbox(Stream xml, bool authorizationConfirmed, CancellationToken ct);
 }
 
