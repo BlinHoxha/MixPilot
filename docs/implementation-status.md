@@ -31,7 +31,7 @@ This increment is a functioning **backend foundation and personal-library planni
 | FR-038 versions | Immutable recoverable versions after edits/regeneration |
 | FR-039 explanation | Deterministic reasons plus Framework grounded-answer service with citations; local extractive provider by default in Development, configurable Azure provider not live-tested |
 | FR-040–048 advanced intelligence/discovery/acquisition | Deferred |
-| FR-049 DJ software export | Deferred |
+| FR-049 DJ software export | Owner-scoped M3U8 and Rekordbox XML playlist export from saved snapshots; approved version by default, otherwise latest; missing file locations reported/skipped; frontend download, Serato/Traktor, cue points and audio export deferred |
 | FR-050–051 modes | Planning works; Mixable filtering exists but initial registrations have no audio grants |
 | FR-052–060 artist/label/licensing/marketplace/rendering | Deferred future milestones |
 | FR-061 privacy/transparency | Owner isolation and visible rights/source status; preference transparency and full deletion/retention workflows later |
@@ -45,7 +45,7 @@ By owner decision of 2026-11-12, the MixPilot Documentation v1.2 (Multi-Device +
 
 Implemented now in the backend: one API for both clients, DTO boundaries, metadata-only payloads, pagination, stable enums/errors/operation IDs, revision conflicts, capabilities, OpenAPI snapshot/drift checking and configurable browser CORS. The sibling `MixPilot.Frontend` repository has a React web workstation for library, collection, set planning and history workflows, an Expo companion preview for library search/details and saved-set review, a generated OpenAPI client, and shared validation. Its checked-in OpenAPI snapshot comes from this backend.
 
-Pending in the frontend: production mobile sign-in, native secure credential storage, mobile editing/quick-save and full native device testing. Audio upload/playback, SignalR, external discovery and DJ export await backend capabilities.
+Pending in the frontend: production mobile sign-in, native secure credential storage, mobile editing/quick-save and full native device testing. Playlist download UI awaits frontend integration with the export endpoint. Audio upload/playback, SignalR and external discovery await backend capabilities.
 
 Set-generation jobs are durable PostgreSQL rows with owner-scoped polling, leases and cancellation. Real-time notifications and other job kinds remain prepared designs for subsequent work.
 
@@ -55,7 +55,7 @@ Development can use the loopback-only AI-Framework Ollama adapter for structured
 
 ## Verification and release gaps
 
-The automated suite covers domain rules, relational CRUD and constraints, authenticated owner boundaries, duplicate/CSV validation, Rekordbox XML mapping and DTD rejection, import atomicity and limits, Kestrel request-size enforcement, stale and concurrent writes, saved versions/locks, OpenAPI drift, architecture boundaries and PostgreSQL migration/model generation.
+The automated suite covers domain rules, relational CRUD and constraints, authenticated owner boundaries, duplicate/CSV validation, Rekordbox XML mapping and DTD rejection, import atomicity and limits, Kestrel request-size enforcement, stale and concurrent writes, saved versions/locks, playlist export formats and version selection, OpenAPI drift, architecture boundaries and PostgreSQL migration/model generation.
 
 The [Backend checks workflow](../.github/workflows/backend.yml) runs on pushes and pull requests on `ubuntu-latest` with the .NET 10 SDK. It checks out MixPilot, Framework and AI-Framework as sibling folders, with the shared libraries pinned by `FRAMEWORK_REF` and `AI_FRAMEWORK_REF` in the workflow. It restores local tools and the solution, builds in Release, runs the test suite with a TRX result file, and runs `dotnet ef migrations has-pending-model-changes`. It uploads test results when a step fails. Hosted CI does not exercise a live PostgreSQL server, identity provider or external service. See the README's [Backend checks guidance](../README.md#continuous-integration) for updating the dependency pins.
 

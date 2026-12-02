@@ -19,6 +19,13 @@ public sealed class SetsController(ISetService sets) : ControllerBase
     [ProducesResponseType<CommonResult<SetResponse>>(200)]
     public async Task<ActionResult<CommonResult<SetResponse>>> Get(Guid id, CancellationToken ct) =>
         CommonResult<SetResponse>.Success(await sets.Get(id, null, ct));
+    [HttpGet("{id:guid}/export")]
+    [ProducesResponseType<CommonResult<SetExportResponse>>(200)]
+    public async Task<ActionResult<CommonResult<SetExportResponse>>> Export(Guid id,
+        [FromQuery, Required, RegularExpression("^(m3u8|rekordbox)$")] string format,
+        CancellationToken ct, [FromQuery, Range(1, int.MaxValue)] int? version = null) =>
+        CommonResult<SetExportResponse>.Success(await sets.Export(id,
+            Enum.Parse<SetExportFormat>(format, ignoreCase: true), version, ct));
     [HttpGet("{id:guid}/positions/{position:int:min(1)}/alternatives")]
     [ProducesResponseType<CommonResult<SetAlternativesResponse>>(200)]
     public async Task<ActionResult<CommonResult<SetAlternativesResponse>>> Alternatives(Guid id, int position,

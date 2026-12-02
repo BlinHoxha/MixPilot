@@ -27,6 +27,14 @@ public sealed class SetService(ISetRepository repository, ITrackRepository track
         return Response(set, selected, Read(selected));
     }
 
+    public async Task<SetExportResponse> Export(Guid id, SetExportFormat format, int? version, CancellationToken ct)
+    {
+        var set = await Require(id, ct);
+        var number = version ?? set.ApprovedVersion ?? set.Versions.Max(v => v.Number);
+        var selected = set.Versions.SingleOrDefault(v => v.Number == number) ?? throw Missing();
+        return SetExportBuilder.Build(set.Id, set.Name, selected.Number, Read(selected), format);
+    }
+
     public async Task<SetAlternativesResponse> Alternatives(Guid id, int position, int limit, CancellationToken ct)
     {
         if (limit is < 1 or > 25)

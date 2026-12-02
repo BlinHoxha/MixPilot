@@ -45,6 +45,11 @@ public sealed class ApproveSetVersionRequest
 }
 
 public enum SetVersionStatus { Draft, Approved, Superseded }
+public enum SetExportFormat { M3u8, Rekordbox }
+
+public sealed record SetExportResponse(Guid SetId, int Version, SetExportFormat Format, string FileName,
+    string MediaType, string Content, int IncludedCount, IReadOnlyList<SetExportSkippedTrack> SkippedTracks);
+public sealed record SetExportSkippedTrack(int Position, Guid TrackId, string Artist, string Title);
 
 public sealed record SetTrackResponse(int Position, Guid TrackId, string Artist, string Title,
     string Version, int DurationSeconds, decimal? Bpm, string? MusicalKey, int? Energy,

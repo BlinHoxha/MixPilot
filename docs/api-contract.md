@@ -39,6 +39,7 @@ Pagination is one-based: `pageNumber=1&pageSize=20` with a maximum size of 100. 
 | GET | `/api/v1/sets` | Lightweight summaries, not full track lists |
 | POST | `/api/v1/sets/generate` | Structured personal-library set generation |
 | GET | `/api/v1/sets/{id}` | Latest set plan |
+| GET | `/api/v1/sets/{id}/export?format=m3u8\|rekordbox&version=N` | Playlist file text from a saved version; approved version by default, otherwise latest |
 | GET | `/api/v1/sets/{id}/positions/{position}/alternatives` | Ranked replacement suggestions for an unlocked position in the latest version |
 | POST | `/api/v1/sets/{id}/explanation` | Evidence-based explanation through Framework AI services |
 | PUT | `/api/v1/sets/{id}/tracks` | Full order, removals/replacements and locks |
@@ -147,11 +148,51 @@ An unkeyed re-import creates zero and skips 11 duplicates plus the invalid row; 
 request with the original idempotency key replays the original response. Capabilities include
 `rekordboxImport`. Serato, playlist-to-collection import and synchronization remain future work.
 
+## DJ software playlist export
+
+`GET /api/v1/sets/{id}/export?format=m3u8` or `?format=rekordbox` returns a playlist from the
+owner's saved set snapshot. `format` is required; unsupported or missing values return 400
+`validation_failed`. Optional `version` must be an integer >= 1. With no version, export uses
+the set's **approved version**, or the latest version if none is approved. An unknown version,
+missing set or another owner's set returns 404 `not_found`. Export changes no revision,
+version or approval and uses saved metadata even if the live library has changed.
+
+The response is JSON in the usual `CommonResult<SetExportResponse>` envelope, with `setId`,
+`version`, `format`, `fileName`, `mediaType`, `content`, `includedCount` and `skippedTracks`.
+Clients create a download from the UTF-8 `content` using `fileName` and `mediaType`; the API
+does not return a file body. File names replace unsafe filename/control characters with `_`,
+collapse whitespace and limit the set-name portion to 100 characters (empty: `MixPilot set`).
+
+Only tracks with local absolute `file://localhost/...` or `file:///...` locations are included,
+in snapshot position order. Locations from other hosts/schemes, malformed escapes and paths
+containing control characters are skipped. Each skipped entry contains its original `position`,
+`trackId`, `artist` and `title`. If every track is skipped, the response is 422
+`export_no_file_locations`: "None of this set's tracks has a file location. Import your library
+from Rekordbox to export playlists."
+
+- **M3U8:** `audio/x-mpegurl`, `<safe set name> v<version>.m3u8`. LF-delimited `#EXTM3U`, then
+  `#EXTINF:<durationSeconds>,<artist> - <title>` and a decoded local path for each track. CR/LF
+  are removed from artist/title. Percent escapes are decoded once. `/C:/Music/...` becomes
+  `C:\Music\...`; other paths remain POSIX (for example `/Users/dj/Music/...`), regardless of
+  the API server's operating system. Encode literal `#` and `?` in file paths as `%23` and `%3F`;
+  URI query strings and fragments are not part of a path.
+- **Rekordbox XML:** `application/xml`, `<safe set name> v<version>.xml`. A `DJ_PLAYLISTS`
+  document with MixPilot product metadata, a collection with sequential track IDs and one
+  playlist named `<set name> v<version>` in the same order. Original file URIs are preserved;
+  title/artist/mix/genre/duration and known BPM are exported with XML escaping. Camelot keys
+  (`Tonality`), cue points and audio are omitted.
+
+In Rekordbox, enable **Preferences > View > Layout > rekordbox xml**, select the downloaded
+XML file in the rekordbox XML configuration, then open the **rekordbox xml** tree to import
+the playlist. The audio files must exist at those locations on the DJ's computer. Export only
+references metadata; the server never checks or opens the audio files. Frontend download UI,
+Serato crates and Traktor NML are deferred.
+
 ## Rights and availability
 
 Initial registrations are `myLibrary` with availability `registeredMetadata`. This does not claim that an audio file is uploaded, playable, downloadable or verified. The authorization declaration enables reference/planning only. Audio permissions default false and cannot be supplied through track-write requests. Metadata imports never download media.
 
-Planning filters by `CanReference`, dates and territories. Mixable additionally requires `CanMix`; initial metadata-only registrations therefore do not qualify. `Mixable` is an eligibility filter, not a mixing endpoint. Rendering/export/publishing require separate checks and implementations later.
+Planning filters by `CanReference`, dates and territories. Mixable additionally requires `CanMix`; initial metadata-only registrations therefore do not qualify. `Mixable` is an eligibility filter, not a mixing endpoint. Playlist export references metadata only; audio rendering/export/publishing require separate checks and implementations later.
 
 Saved versions contain metadata and rights snapshots for historical explanation. They are **not** current permission grants. Regeneration and manual edits re-read current tracks and validate current rights. Every future media operation must check live rights rather than trusting a saved response.
 
