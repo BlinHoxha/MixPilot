@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using AIFramework.Core.Models;
 using MixPilot.Application.Abstractions.Persistence;
 using MixPilot.Contracts;
@@ -46,7 +47,7 @@ public static class SetIntentMapping
     };
 
     public static SetIntentResponse Map(JsonElement output, TrackVocabulary vocabulary,
-        string territory, string provider, string? model)
+        string prompt, string territory, string provider, string? model)
     {
         if (!StructuredJson.Matches(output, SetIntentSchema.Value))
             throw new RuleViolation("prompt_not_interpretable", "The prompt could not be interpreted.");
@@ -91,6 +92,20 @@ public static class SetIntentMapping
         }
 
         var vocal = output.GetProperty("hasVocals");
+        var mood = MatchVocabulary("mood", vocabulary.Moods);
+        if (mood is not null && !Mentions(prompt, mood))
+        {
+            assumptions.Add($"Mood '{mood}' was not requested and was left open.");
+            mood = null;
+        }
+        bool? hasVocals = vocal.ValueKind == JsonValueKind.Null ? null : vocal.GetBoolean();
+        if (hasVocals is not null && !new[] { "vocal", "vocals", "vocalist", "instrumental", "instrumentals",
+                "acapella", "a cappella", "singing", "singer", "lyrics", "no vocals", "without vocals" }
+            .Any(term => Mentions(prompt, term)))
+        {
+            assumptions.Add("Vocals were not requested and were left open.");
+            hasVocals = null;
+        }
         var curve = output.GetProperty("energyCurve");
         var requirements = new SetRequirementsRequest
         {
@@ -98,8 +113,8 @@ public static class SetIntentMapping
             MinBpm = minBpm,
             MaxBpm = maxBpm,
             Genre = MatchVocabulary("genre", vocabulary.Genres),
-            Mood = MatchVocabulary("mood", vocabulary.Moods),
-            HasVocals = vocal.ValueKind == JsonValueKind.Null ? null : vocal.GetBoolean(),
+            Mood = mood,
+            HasVocals = hasVocals,
             EnergyCurve = curve.ValueKind == JsonValueKind.Null ? EnergyCurveType.GradualBuild
                 : Enum.Parse<EnergyCurveType>(curve.GetString()!, ignoreCase: true),
             Mode = PlanningMode.Planning,
@@ -112,4 +127,7 @@ public static class SetIntentMapping
             throw new RuleViolation("prompt_not_interpretable", "The prompt could not be mapped to valid requirements.");
         return new(requirements, assumptions.ToArray(), unresolved.ToArray(), provider, model);
     }
+
+    private static bool Mentions(string prompt, string phrase) => Regex.IsMatch(prompt,
+        @"(?<!\w)" + Regex.Escape(phrase) + @"(?!\w)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 }

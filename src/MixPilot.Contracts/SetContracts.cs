@@ -66,7 +66,13 @@ public sealed record SetResponse(Guid Id, string Name, int Revision, int Version
 
 public sealed record SetSummaryResponse(Guid Id, string Name, int Revision, DateTimeOffset UpdatedAt);
 public sealed record SetAlternativesResponse(Guid SetId, int Version, int Position, Guid CurrentTrackId,
-    IReadOnlyList<SetAlternativeResponse> Items);
+    IReadOnlyList<SetAlternativeResponse> Items)
+{
+    public SetAlternativeResponse? Current { get; init; }
+}
+public sealed record SetEligibilityResponse(int LibraryCount, IReadOnlyList<SetEligibilityStep> Steps,
+    int EligibleCount, string? BlockingFilter);
+public sealed record SetEligibilityStep(string Filter, string Description, int RemainingCount);
 public sealed record SetAlternativeResponse(Guid TrackId, string Artist, string Title, string Version,
     int DurationSeconds, decimal? Bpm, string? MusicalKey, int? Energy, string? Genre,
     double Score, double Transition, double EnergyFit, double DurationFit, IReadOnlyList<string> Reasons);

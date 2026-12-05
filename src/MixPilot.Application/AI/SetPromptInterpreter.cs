@@ -20,6 +20,7 @@ public sealed class SetPromptInterpreter(ITrackRepository tracks, IStructuredGen
         var vocabulary = await tracks.GetVocabulary(ct);
         var instructions = $"Interpret the prompt as the closed JSON schema below. Use only the supplied genre and mood vocabulary. " +
             $"Energy curves: gradualBuild, wave, peakAndCooldown, highEnergy, warmUp. " +
+            $"Set mood and hasVocals only when the prompt explicitly asks for them; otherwise use null. " +
             $"Genres: {JsonSerializer.Serialize(vocabulary.Genres)}. " +
             $"Moods: {JsonSerializer.Serialize(vocabulary.Moods)}. " +
             $"Assumptions must describe only values the prompt did not state or values you interpreted, one short sentence each. Do not describe the genre or give general music facts. " +
@@ -44,7 +45,7 @@ public sealed class SetPromptInterpreter(ITrackRepository tracks, IStructuredGen
         try
         {
             using var output = JsonDocument.Parse(result.OutputJson);
-            return SetIntentMapping.Map(output.RootElement, vocabulary, request.Territory, result.Provider, result.Model);
+            return SetIntentMapping.Map(output.RootElement, vocabulary, request.Prompt, request.Territory, result.Provider, result.Model);
         }
         catch (JsonException)
         { throw new RuleViolation("prompt_not_interpretable", "The prompt could not be interpreted."); }

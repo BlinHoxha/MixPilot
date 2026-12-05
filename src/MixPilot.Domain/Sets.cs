@@ -10,6 +10,10 @@ public sealed record PlannedTrack(int Position, TrackSnapshot Track, bool IsLock
 public sealed record RankedAlternative(TrackSnapshot Track, double Score, double Transition,
     double EnergyFit, double DurationFit, IReadOnlyList<string> Reasons);
 
+public sealed record SetEligibility(int LibraryCount, IReadOnlyList<EligibilityStep> Steps,
+    int EligibleCount, string? BlockingFilter);
+public sealed record EligibilityStep(string Filter, string Description, int RemainingCount);
+
 public sealed record SetPlan(SetRequirements Requirements, PlannedTrack[] Tracks, string[] Warnings)
 {
     public int DurationSeconds => Tracks.Sum(t => t.Track.DurationSeconds);

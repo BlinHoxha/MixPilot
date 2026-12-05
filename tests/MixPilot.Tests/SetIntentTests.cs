@@ -54,7 +54,7 @@ public sealed class SetIntentTests
         using var output = JsonDocument.Parse("""
             {"durationMinutes":999,"minBpm":280,"maxBpm":80,"genre":"Unknown","mood":"late","hasVocals":null,"energyCurve":null,"assumptions":[]}
             """);
-        var mapped = SetIntentMapping.Map(output.RootElement, new TrackVocabulary(["House"], ["Late"]), "HU", "fake", null);
+        var mapped = SetIntentMapping.Map(output.RootElement, new TrackVocabulary(["House"], ["Late"]), "late house", "HU", "fake", null);
         Assert.Equal(3600, mapped.Requirements.DurationSeconds);
         Assert.Equal(110, mapped.Requirements.MinBpm);
         Assert.Equal(140, mapped.Requirements.MaxBpm);
@@ -113,7 +113,11 @@ public sealed class SetIntentTests
         response.EnsureSuccessStatusCode();
         var preview = (await response.Content.ReadFromJsonAsync<CommonResult<SetIntentResponse>>(Json))!.Data!;
         Assert.Equal("House", preview.Requirements.Genre);
-        Assert.Equal("Late", preview.Requirements.Mood);
+        Assert.Null(preview.Requirements.Mood);
+        Assert.Null(preview.Requirements.HasVocals);
+        Assert.Contains("Mood 'Late' was not requested and was left open.", preview.Assumptions);
+        Assert.Contains("Vocals were not requested and were left open.", preview.Assumptions);
+        Assert.Contains("Set mood and hasVocals only when the prompt explicitly asks for them; otherwise use null.", model.LastRequest!.Instructions);
         Assert.Equal("DE", preview.Requirements.Territory);
         Assert.Equal(PlanningMode.Planning, preview.Requirements.Mode);
         Assert.Empty(preview.Requirements.ExcludedTrackIds);
@@ -182,7 +186,7 @@ public sealed class SetIntentTests
     public void Unresolved_model_text_is_bounded()
     {
         using var output = JsonDocument.Parse(ValidOutput.Replace("House", new string('x', 400)));
-        var result = SetIntentMapping.Map(output.RootElement, new TrackVocabulary([], ["Late"]), "HU", "fake", null);
+        var result = SetIntentMapping.Map(output.RootElement, new TrackVocabulary([], ["Late"]), "late", "HU", "fake", null);
         Assert.Single(result.Unresolved);
         Assert.DoesNotContain(new string('x', 101), result.Unresolved[0]);
         Assert.Contains(new string('x', 100), result.Unresolved[0]);
@@ -220,6 +224,67 @@ public sealed class SetIntentTests
         Assert.False(disabledCapabilities.PromptInterpretationAvailable);
         var disabledResponse = await disabledClient.PostAsJsonAsync("/api/v1/set-intents", request);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, disabledResponse.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("deep tech house", true)]
+    [InlineData("DEEP tech house", true)]
+    [InlineData("a (deep) set", true)]
+    [InlineData("deeply moving tech house", false)]
+    [InlineData("notdeep tech house", false)]
+    [InlineData("tech house", false)]
+    public void Mood_requires_the_matched_whole_word_in_the_prompt(string prompt, bool keep)
+    {
+        using var output = JsonDocument.Parse(ValidOutput.Replace("Late", "Deep"));
+        var result = SetIntentMapping.Map(output.RootElement, new TrackVocabulary(["House"], ["Deep"]), prompt, "HU", "fake", null);
+        Assert.Equal(keep ? "Deep" : null, result.Requirements.Mood);
+        Assert.Equal(keep ? 0 : 1, result.Assumptions.Count(s => s == "Mood 'Deep' was not requested and was left open."));
+    }
+
+    [Theory]
+    [InlineData("instrumental", false, false)]
+    [InlineData("no vocals", false, false)]
+    [InlineData("without vocals", false, false)]
+    [InlineData("with VOCALS", true, true)]
+    [InlineData("a cappella", true, true)]
+    [InlineData("acapella", true, true)]
+    [InlineData("vocalist", true, true)]
+    [InlineData("instrumentals", false, false)]
+    [InlineData("singing", true, true)]
+    [InlineData("singer", true, true)]
+    [InlineData("lyrics", true, true)]
+    [InlineData("vocal house", true, true)]
+    [InlineData("vocalization", true, null)]
+    [InlineData("instrumentally", false, null)]
+    [InlineData("tech house", false, null)]
+    public void Vocals_require_an_explicit_whole_word_or_phrase(string prompt, bool proposed, bool? expected)
+    {
+        using var output = JsonDocument.Parse(ValidOutput.Replace("\"hasVocals\":false", $"\"hasVocals\":{proposed.ToString().ToLowerInvariant()}"));
+        var result = SetIntentMapping.Map(output.RootElement, new TrackVocabulary(["House"], ["Late"]), prompt, "HU", "fake", null);
+        Assert.Equal(expected, result.Requirements.HasVocals);
+        Assert.Equal(expected is null ? 1 : 0, result.Assumptions.Count(s => s == "Vocals were not requested and were left open."));
+    }
+
+    [Fact]
+    public void Mood_phrases_match_as_a_whole_and_the_real_demo_prompt_keeps_only_requested_filters()
+    {
+        using var phrase = JsonDocument.Parse(ValidOutput.Replace("Late", "Late Night"));
+        var vocabulary = new TrackVocabulary(["House", "Tech House"], ["Deep", "Late Night"]);
+        Assert.Equal("Late Night", SetIntentMapping.Map(phrase.RootElement, vocabulary, "a LATE NIGHT set", "HU", "fake", null).Requirements.Mood);
+        Assert.Null(SetIntentMapping.Map(phrase.RootElement, vocabulary, "late nightfall", "HU", "fake", null).Requirements.Mood);
+        using var output = JsonDocument.Parse("""
+            {"durationMinutes":40,"minBpm":126,"maxBpm":133,"genre":"Tech House","mood":"Deep","hasVocals":false,"energyCurve":"gradualBuild","assumptions":[]}
+            """);
+        var result = SetIntentMapping.Map(output.RootElement, vocabulary,
+            "40 minutes of tech house, 126 to 133 BPM, building energy", "HU", "fake", null);
+        Assert.Null(result.Requirements.Mood);
+        Assert.Null(result.Requirements.HasVocals);
+        Assert.Equal("Tech House", result.Requirements.Genre);
+        Assert.Equal(2400, result.Requirements.DurationSeconds);
+        Assert.Equal(126, result.Requirements.MinBpm);
+        Assert.Equal(133, result.Requirements.MaxBpm);
+        Assert.Equal(EnergyCurveType.GradualBuild, result.Requirements.EnergyCurve);
+        Assert.Equal(2, result.Assumptions.Length);
     }
 
     private sealed class FakeModel : IStructuredGenerationModel

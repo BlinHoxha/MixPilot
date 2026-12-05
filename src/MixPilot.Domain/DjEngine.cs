@@ -8,7 +8,8 @@ public sealed class DjEngine
     public SetPlan Generate(IEnumerable<TrackSnapshot> candidates, SetRequirements requirements,
         DateTimeOffset now, IReadOnlyList<PlannedTrack>? existing = null)
     {
-        var eligible = candidates.Where(t => IsEligible(t, requirements, now)).OrderBy(t => t.Id).ToList();
+        var library = candidates.ToArray();
+        var eligible = library.Where(t => IsEligible(t, requirements, now)).OrderBy(t => t.Id).ToList();
         var locked = (existing ?? []).Where(t => t.IsLocked).ToDictionary(t => t.Position);
         if (locked.Keys.Any(p => p < 1 || p > MaxTracks) ||
             locked.Values.Select(t => t.Track.Id).Distinct().Count() != locked.Count)
@@ -57,7 +58,14 @@ public sealed class DjEngine
                  $"Energy {chosen.Energy}/10; {requirements.EnergyCurve} progression."]));
         }
         if (output.Count == 0)
-            throw new RuleViolation("no_eligible_tracks", "No tracks with BPM and energy metadata satisfy the duration, rights and musical constraints.");
+        {
+            var diagnostic = DiagnoseEligibility(library, requirements, now);
+            var index = diagnostic.Steps.ToList().FindIndex(s => s.RemainingCount == 0);
+            var detail = index < 0 ? "No eligible tracks fit the requested duration budget." :
+                $"No tracks match these requirements: 0 tracks left after {diagnostic.Steps[index].Description} " +
+                $"({(index == 0 ? diagnostic.LibraryCount : diagnostic.Steps[index - 1].RemainingCount)} before).";
+            throw new RuleViolation("no_eligible_tracks", detail);
+        }
         var warnings = new List<string>();
         if (elapsed < requirements.DurationSeconds * 0.9)
             warnings.Add("The eligible library cannot fill the requested duration within the current constraints.");
@@ -67,7 +75,11 @@ public sealed class DjEngine
     }
 
     public IReadOnlyList<RankedAlternative> RankAlternatives(SetPlan plan, int position,
-        IEnumerable<TrackSnapshot> candidates, DateTimeOffset now, int limit)
+        IEnumerable<TrackSnapshot> candidates, DateTimeOffset now, int limit) =>
+        RankAlternatives(plan, position, candidates, now, limit, out _);
+
+    public IReadOnlyList<RankedAlternative> RankAlternatives(SetPlan plan, int position,
+        IEnumerable<TrackSnapshot> candidates, DateTimeOffset now, int limit, out RankedAlternative? currentScore)
     {
         var ordered = plan.Tracks.OrderBy(t => t.Position).ToArray();
         var current = ordered.SingleOrDefault(t => t.Position == position)
@@ -84,25 +96,31 @@ public sealed class DjEngine
             / (double)requirements.DurationSeconds, 0, 1);
         double target = TargetEnergy(requirements.EnergyCurve, progress);
 
+        (TrackSnapshot Track, double Score, double Transition, double EnergyFit, double DurationFit) Score(TrackSnapshot c)
+        {
+            int neighbours = (previous is null ? 0 : 1) + (next is null ? 0 : 1);
+            double transition = neighbours == 0 ? 1 :
+                ((previous is null ? 0 : Compatibility(previous, c)) +
+                 (next is null ? 0 : Compatibility(c, next))) / neighbours;
+            double energyFit = 1 - Math.Abs(c.Energy!.Value - target) / 9;
+            double durationFit = Math.Max(0, 1 - Math.Abs(c.DurationSeconds - current.Track.DurationSeconds)
+                / (double)current.Track.DurationSeconds);
+            double score = 0.55 * transition + 0.30 * energyFit + 0.15 * durationFit;
+            return (c, score, transition, energyFit, durationFit);
+        }
+        RankedAlternative Report((TrackSnapshot Track, double Score, double Transition, double EnergyFit, double DurationFit) c) =>
+            new(c.Track, Math.Round(c.Score, 3), Math.Round(c.Transition, 3),
+                Math.Round(c.EnergyFit, 3), Math.Round(c.DurationFit, 3),
+                AlternativeReasons(c.Track, current.Track, previous, next, target, requirements.EnergyCurve));
+
+        currentScore = current.Track.Bpm is not null && current.Track.Energy is >= 1 and <= 10 && current.Track.DurationSeconds > 0
+            ? Report(Score(current.Track)) : null;
         return candidates.Where(c => !used.Contains(c.Id) && IsEligible(c, requirements, now) &&
                 (totalDuration - current.Track.DurationSeconds + c.DurationSeconds <= budget ||
                  c.DurationSeconds <= current.Track.DurationSeconds))
-            .Select(c =>
-            {
-                int neighbours = (previous is null ? 0 : 1) + (next is null ? 0 : 1);
-                double transition = neighbours == 0 ? 1 :
-                    ((previous is null ? 0 : Compatibility(previous, c)) +
-                     (next is null ? 0 : Compatibility(c, next))) / neighbours;
-                double energyFit = 1 - Math.Abs(c.Energy!.Value - target) / 9;
-                double durationFit = Math.Max(0, 1 - Math.Abs(c.DurationSeconds - current.Track.DurationSeconds)
-                    / (double)current.Track.DurationSeconds);
-                double score = 0.55 * transition + 0.30 * energyFit + 0.15 * durationFit;
-                return (Track: c, Score: score, Transition: transition, EnergyFit: energyFit, DurationFit: durationFit);
-            })
+            .Select(Score)
             .OrderByDescending(c => c.Score).ThenBy(c => c.Track.Id).Take(limit)
-            .Select(c => new RankedAlternative(c.Track, Math.Round(c.Score, 3), Math.Round(c.Transition, 3),
-                Math.Round(c.EnergyFit, 3), Math.Round(c.DurationFit, 3),
-                AlternativeReasons(c.Track, current.Track, previous, next, target, requirements.EnergyCurve)))
+            .Select(Report)
             .ToArray();
     }
 
@@ -127,11 +145,34 @@ public sealed class DjEngine
     }
 
     public static bool IsEligible(TrackSnapshot t, SetRequirements r, DateTimeOffset now) =>
-        t.Rights.Allows(r.Mode, r.Territory, now) && t.Bpm >= r.MinBpm && t.Bpm <= r.MaxBpm &&
-        t.Energy is >= 1 and <= 10 && t.DurationSeconds > 0 && !r.ExcludedTrackIds.Contains(t.Id) &&
-        (string.IsNullOrWhiteSpace(r.Genre) || string.Equals(t.Genre, r.Genre, StringComparison.OrdinalIgnoreCase)) &&
-        (string.IsNullOrWhiteSpace(r.Mood) || string.Equals(t.Mood, r.Mood, StringComparison.OrdinalIgnoreCase)) &&
-        (r.HasVocals is null || t.HasVocals == r.HasVocals);
+        HasMetadata(t) && t.Rights.Allows(r.Mode, r.Territory, now) && MatchesBpm(t, r) &&
+        MatchesText(t.Genre, r.Genre) && MatchesText(t.Mood, r.Mood) && MatchesVocals(t, r) &&
+        !r.ExcludedTrackIds.Contains(t.Id);
+
+    public static SetEligibility DiagnoseEligibility(IEnumerable<TrackSnapshot> candidates, SetRequirements r, DateTimeOffset now)
+    {
+        var remaining = candidates.ToList();
+        int libraryCount = remaining.Count;
+        var steps = new List<EligibilityStep>();
+        void Apply(string filter, string description, Func<TrackSnapshot, bool> predicate)
+        {
+            remaining = remaining.Where(predicate).ToList();
+            steps.Add(new(filter, description, remaining.Count));
+        }
+        Apply("metadata", "BPM, energy 1-10 and positive duration", HasMetadata);
+        Apply("rights", $"Rights for {r.Mode} in {r.Territory} and the license window", t => t.Rights.Allows(r.Mode, r.Territory, now));
+        Apply("bpm", FormattableString.Invariant($"BPM {r.MinBpm:0.##}-{r.MaxBpm:0.##}"), t => MatchesBpm(t, r));
+        if (!string.IsNullOrWhiteSpace(r.Genre)) Apply("genre", $"Genre '{r.Genre}'", t => MatchesText(t.Genre, r.Genre));
+        if (!string.IsNullOrWhiteSpace(r.Mood)) Apply("mood", $"Mood '{r.Mood}'", t => MatchesText(t.Mood, r.Mood));
+        if (r.HasVocals is not null) Apply("vocals", r.HasVocals.Value ? "Vocals required" : "Instrumental only", t => MatchesVocals(t, r));
+        if (r.ExcludedTrackIds.Length > 0) Apply("exclusions", "Excluded tracks", t => !r.ExcludedTrackIds.Contains(t.Id));
+        return new(libraryCount, steps, remaining.Count, steps.FirstOrDefault(s => s.RemainingCount == 0)?.Filter);
+    }
+
+    private static bool HasMetadata(TrackSnapshot t) => t.Bpm is not null && t.Energy is >= 1 and <= 10 && t.DurationSeconds > 0;
+    private static bool MatchesBpm(TrackSnapshot t, SetRequirements r) => t.Bpm >= r.MinBpm && t.Bpm <= r.MaxBpm;
+    private static bool MatchesText(string? value, string? filter) => string.IsNullOrWhiteSpace(filter) || string.Equals(value, filter, StringComparison.OrdinalIgnoreCase);
+    private static bool MatchesVocals(TrackSnapshot t, SetRequirements r) => r.HasVocals is null || t.HasVocals == r.HasVocals;
 
     public static double Compatibility(TrackSnapshot? from, TrackSnapshot to)
     {

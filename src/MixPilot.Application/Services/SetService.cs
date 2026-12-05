@@ -12,6 +12,21 @@ public sealed class SetService(ISetRepository repository, ITrackRepository track
     ILogger<SetService> logger, TimeProvider clock)
     : MixPilotService<DjSet, ISetRepository>(repository, logger, clock), ISetService
 {
+    public async Task<SetEligibilityResponse> Eligibility(SetRequirementsRequest request, CancellationToken ct)
+    {
+        var result = DjEngine.DiagnoseEligibility((await TrackCatalog.Load(trackRepository, ct)).Select(t => t.Snapshot()),
+            request.Domain(), Clock.GetUtcNow());
+        return new(result.LibraryCount, result.Steps.Select(s => new SetEligibilityStep(s.Filter, s.Description, s.RemainingCount)).ToArray(),
+            result.EligibleCount, result.BlockingFilter);
+    }
+
+    public async Task Delete(Guid id, int revision, CancellationToken ct)
+    {
+        var set = await Require(id, ct);
+        CheckRevision(set, revision);
+        await EntityRepository.DeleteWithJobLinks(set, ct);
+    }
+
     public async Task<SetResponse> Generate(GenerateSetRequest request, CancellationToken ct)
     {
         var plan = engine.Generate((await TrackCatalog.Load(trackRepository, ct)).Select(t => t.Snapshot()), request.Requirements.Domain(), Clock.GetUtcNow());
@@ -43,11 +58,12 @@ public sealed class SetService(ISetRepository repository, ITrackRepository track
         var version = set.Versions.MaxBy(v => v.Number)!;
         var plan = Read(version);
         var ranked = engine.RankAlternatives(plan, position,
-            (await TrackCatalog.Load(trackRepository, ct)).Select(t => t.Snapshot()), Clock.GetUtcNow(), limit);
-        var items = ranked.Select(c => new SetAlternativeResponse(c.Track.Id, c.Track.Artist, c.Track.Title,
+            (await TrackCatalog.Load(trackRepository, ct)).Select(t => t.Snapshot()), Clock.GetUtcNow(), limit, out var current);
+        static SetAlternativeResponse Map(RankedAlternative c) => new(c.Track.Id, c.Track.Artist, c.Track.Title,
             c.Track.Version, c.Track.DurationSeconds, c.Track.Bpm, c.Track.MusicalKey, c.Track.Energy,
-            c.Track.Genre, c.Score, c.Transition, c.EnergyFit, c.DurationFit, c.Reasons)).ToArray();
-        return new(set.Id, version.Number, position, plan.Tracks.Single(t => t.Position == position).Track.Id, items);
+            c.Track.Genre, c.Score, c.Transition, c.EnergyFit, c.DurationFit, c.Reasons);
+        return new(set.Id, version.Number, position, plan.Tracks.Single(t => t.Position == position).Track.Id, ranked.Select(Map).ToArray())
+        { Current = current is null ? null : Map(current) };
     }
 
     public async Task<PageResponse<SetSummaryResponse>> Search(PageQuery query, CancellationToken ct)

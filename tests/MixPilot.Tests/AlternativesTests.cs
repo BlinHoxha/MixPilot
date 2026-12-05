@@ -15,6 +15,27 @@ public sealed class AlternativesTests
         tracks.Select((track, index) => new PlannedTrack(index + 1, track, false, 1, [])).ToArray(), []);
 
     [Fact]
+    public void Current_baseline_uses_the_same_neighbours_curve_and_unrounded_formula()
+    {
+        var plan = Plan(Requirements(), Track(1), Track(2), Track(3) with { Bpm = 132, Energy = 7, MusicalKey = "9A" });
+        var items = engine.RankAlternatives(plan, 2, [], Now, 10, out var current);
+        Assert.Empty(items);
+        Assert.NotNull(current);
+        Assert.Equal(Track(2).Id, current.Track.Id);
+        // Previous = 1, next = .4*.5 + .3*.85 + .2*(7/9) + .1 = .710555...
+        // Mean transition .855277..., energy fit 1, duration fit 1; total .920402...
+        Assert.Equal(0.855, current.Transition);
+        Assert.Equal(1, current.EnergyFit);
+        Assert.Equal(1, current.DurationFit);
+        Assert.Equal(0.92, current.Score);
+        Assert.Equal(4, current.Reasons.Count);
+        Assert.Equal("Duration difference: 0 seconds.", current.Reasons[3]);
+        var unscorable = plan with { Tracks = plan.Tracks.Select(t => t.Position == 2 ? t with { Track = t.Track with { Energy = null } } : t).ToArray() };
+        engine.RankAlternatives(unscorable, 2, [], Now, 10, out var missing);
+        Assert.Null(missing);
+    }
+
+    [Fact]
     public void Middle_position_matches_hand_computed_scores_and_four_reasons()
     {
         var plan = Plan(Requirements(), Track(1), Track(2), Track(3) with { Bpm = 132, Energy = 7, MusicalKey = "9A" });

@@ -48,6 +48,21 @@ public sealed class SetAlternativesApiTests(ApiFactory factory) : IClassFixture<
         Assert.Equal(set.Version, alternatives.Version);
         Assert.Equal(2, alternatives.Position);
         Assert.Equal(set.Tracks[1].TrackId, alternatives.CurrentTrackId);
+        Assert.NotNull(alternatives.Current);
+        Assert.Equal(alternatives.CurrentTrackId, alternatives.Current.TrackId);
+        Assert.Equal("Alternatives DJ", alternatives.Current.Artist);
+        Assert.Equal(set.Tracks[1].Title, alternatives.Current.Title);
+        Assert.Equal("Original", alternatives.Current.Version);
+        Assert.Equal(300, alternatives.Current.DurationSeconds);
+        Assert.Equal(124m, alternatives.Current.Bpm);
+        Assert.Equal("8A", alternatives.Current.MusicalKey);
+        Assert.Equal(5, alternatives.Current.Energy);
+        Assert.Equal("House", alternatives.Current.Genre);
+        Assert.Equal(1, alternatives.Current.Score);
+        Assert.Equal(1, alternatives.Current.Transition);
+        Assert.Equal(1, alternatives.Current.EnergyFit);
+        Assert.Equal(1, alternatives.Current.DurationFit);
+        Assert.Equal(4, alternatives.Current.Reasons.Count);
         Assert.Equal(10, alternatives.Items.Count);
         var used = set.Tracks.Select(t => t.TrackId).ToHashSet();
         var eligible = tracks.Where(t => !used.Contains(t.Id)).OrderBy(t => t.Id).ToArray();
@@ -145,7 +160,9 @@ public sealed class SetAlternativesApiTests(ApiFactory factory) : IClassFixture<
         var (set, _) = await CreateSet(client, 3);
         var response = await client.GetAsync($"/api/v1/sets/{set.Id}/positions/2/alternatives");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Empty((await Data<SetAlternativesResponse>(response)).Items);
+        var result = await Data<SetAlternativesResponse>(response);
+        Assert.Empty(result.Items);
+        Assert.NotNull(result.Current);
     }
 
     [Fact]

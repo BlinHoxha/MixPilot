@@ -11,6 +11,14 @@ namespace MixPilot.Api.Controllers;
 [ProducesResponseType<ProblemDetails>(422), ProducesResponseType<ProblemDetails>(409)]
 public sealed class SetsController(ISetService sets) : ControllerBase
 {
+    [HttpPost("eligibility")]
+    [ProducesResponseType<CommonResult<SetEligibilityResponse>>(200)]
+    public async Task<ActionResult<CommonResult<SetEligibilityResponse>>> Eligibility(SetRequirementsRequest request, CancellationToken ct) =>
+        CommonResult<SetEligibilityResponse>.Success(await sets.Eligibility(request, ct));
+    [HttpDelete("{id:guid}")]
+    [ProducesResponseType(204), ProducesResponseType<ProblemDetails>(404)]
+    public async Task<IActionResult> Delete(Guid id, [FromQuery, Range(1, int.MaxValue)] int expectedRevision, CancellationToken ct)
+    { await sets.Delete(id, expectedRevision, ct); return NoContent(); }
     [HttpGet]
     [ProducesResponseType<CommonResult<PageResponse<SetSummaryResponse>>>(200)]
     public async Task<ActionResult<CommonResult<PageResponse<SetSummaryResponse>>>> Search([FromQuery] PageQuery query, CancellationToken ct) =>

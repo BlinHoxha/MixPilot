@@ -38,7 +38,9 @@ Pagination is one-based: `pageNumber=1&pageSize=20` with a maximum size of 100. 
 | GET/PUT | `/api/v1/me/profile` | DJ preferences |
 | GET | `/api/v1/sets` | Lightweight summaries, not full track lists |
 | POST | `/api/v1/sets/generate` | Structured personal-library set generation |
+| POST | `/api/v1/sets/eligibility` | Read-only cumulative eligibility diagnostics for structured requirements |
 | GET | `/api/v1/sets/{id}` | Latest set plan |
+| DELETE | `/api/v1/sets/{id}?expectedRevision=N` | Revisioned removal of a set and its versions; clears its owner's job result links |
 | GET | `/api/v1/sets/{id}/export?format=m3u8\|rekordbox&version=N` | Playlist file text from a saved version; approved version by default, otherwise latest |
 | GET | `/api/v1/sets/{id}/positions/{position}/alternatives` | Ranked replacement suggestions for an unlocked position in the latest version |
 | POST | `/api/v1/sets/{id}/explanation` | Evidence-based explanation through Framework AI services |
@@ -54,6 +56,39 @@ The detailed field definitions, validation limits and stable operation IDs are i
 `POST /api/v1/set-intents` accepts a 1–1000 character nonblank `prompt` and a two-letter uppercase `territory`. It returns `requirements`, `assumptions`, `unresolved`, `provider` and `model` in the normal success envelope. The returned requirements always use planning mode, the request territory and an empty exclusion list. Clients should show the assumptions and unresolved terms for confirmation or editing, then submit the confirmed requirements to `/api/v1/set-generation-jobs` or `/api/v1/sets/generate`. The model sees only the prompt, the closed output schema, the five energy-curve values and up to 200 distinct genre and mood values from that owner's library. Unknown genres or moods are left unresolved; unsupported duration or BPM values are defaulted with an assumption. Invalid model output returns 422 `prompt_not_interpretable`; an unconfigured or disabled structured provider returns 503 `prompt_interpretation_unavailable`; provider transport failures and timeouts return 503 `ai_provider_unavailable` or `ai_provider_timeout`. Azure structured generation is available only when AI is enabled, `AI:Provider` is `Azure`, and `AI:Azure:Structured` supplies an HTTPS `Endpoint` and a `Deployment`. In Development, `ollama pull qwen3:4b` and `$env:AI__Provider = "Ollama"` enable structured interpretation against the configured `AI:Ollama` loopback endpoint root. Set explanations remain Local extractive. Local and Aws providers do not enable prompt interpretation.
 
 Model-supplied interpretation assumptions describe missing or interpreted prompt values, with at most five entries of 160 characters each. Mapping assumptions about defaulted requirements are retained. The web builder uses this preview to fill editable requirements before generation.
+
+Mood and vocals stay open unless explicitly requested in the original prompt. A model-proposed
+mood is retained only when its matched library value appears as a whole word or phrase,
+case-insensitively (`deep` matches `Deep`, `deeply` does not). A proposed vocal flag is retained
+only when the prompt mentions `vocal`, `vocals`, `vocalist`, `instrumental`, `instrumentals`,
+`acapella`, `a cappella`, `singing`, `singer`, `lyrics`, `no vocals` or `without vocals` as whole
+words or phrases. Otherwise the field is null and a mapping assumption explains the removal.
+Genre, BPM, duration and energy-curve mapping are unchanged.
+
+## Set eligibility and deletion
+
+`POST /api/v1/sets/eligibility` accepts `SetRequirementsRequest` directly and returns
+`CommonResult<SetEligibilityResponse>` without changing any data. The data contains
+`libraryCount`, `steps`, `eligibleCount` and nullable `blockingFilter`. Each step has `filter`,
+`description` and `remainingCount`, applying its condition to the preceding remainder:
+`metadata` (known BPM, energy 1–10, positive duration), `rights` (mode, territory and license
+window), `bpm`, then optional `genre`, `mood`, `vocals` and `exclusions`. Unset optional filters
+are omitted. `blockingFilter` names the first step that leaves zero tracks; it is null if
+tracks remain. Counts use only the authenticated owner's library, with the standard 5,000-track
+limit, and the final count equals the engine's eligibility predicate. Duration-budget fitting
+happens during planning and is not an eligibility filter.
+
+Synchronous generation and regeneration errors with code `no_eligible_tracks` name the blocking
+step and its preceding count, for example `0 tracks left after Mood 'Deep' (20 before)`.
+If eligible tracks cannot fit the duration budget, the error describes that separately.
+Jobs continue to store only the error code; clients can submit the job's requirements to the
+eligibility endpoint for current diagnostics. These counts reflect the current library and time.
+
+`DELETE /api/v1/sets/{id}?expectedRevision=N` returns 204 with no body, 404 `not_found` for
+unknown or other owners' sets, or 409 `revision_conflict` for a stale revision. It removes all
+saved versions through the existing cascade and clears `resultSetId` on that owner's linked
+generation jobs in the same transaction. Tracks and job history are retained. Capabilities
+advertise `setEligibility` and `setDeletion`. Neither endpoint accepts an idempotency key.
 
 ## Track metadata and CSV import
 
@@ -203,6 +238,13 @@ Set version numbers are contiguous within a set and are independent of its `revi
 `GET /api/v1/sets/{id}/positions/{position}/alternatives?limit=10` returns the latest version number, position, current track ID and up to `limit` candidates from the owner's current library (maximum 5,000 registered tracks). `limit` is 1–25, default 10; invalid values return 400 `validation_failed`. Missing or unowned sets and missing positions return 404 `not_found`; locked positions return 422 `position_locked`. When no candidate qualifies, `items` is empty (200).
 
 Suggestions recheck current rights and musical constraints, exclude tracks already in the set, and reject longer swaps that exceed the 110% duration budget. Equal or shorter swaps are allowed even if the set is already over budget. Ranking combines transition compatibility with the existing neighbours (55%), the requested energy curve (30%) and duration similarity (15%), then track ID for ties. Scores and components are reported to three decimals, with BPM, key, energy and duration reasons. The endpoint is read-only and changes no revision or version. Apply a suggestion by replacing the track ID in the full ordered list sent to `PUT /api/v1/sets/{id}/tracks`, with the current `expectedRevision` and desired locks; that existing write revalidates eligibility. Capabilities advertise `setAlternatives`.
+
+The alternatives response also includes nullable `current`, with the same track metadata,
+score, components and reasons as an item. It scores the position's saved current track against
+the same neighbours and energy target, with duration fit 1. This baseline remains available when
+`items` is empty, so a client can compare improvements. It is null only when the current snapshot
+cannot be scored (missing BPM, invalid/missing energy or non-positive duration); candidate ranking
+is unchanged.
 
 ## Authentication, caching and transport
 

@@ -5,6 +5,8 @@ namespace MixPilot.Application.Abstractions.Services;
 
 public interface ISetService
 {
+    Task<SetEligibilityResponse> Eligibility(SetRequirementsRequest request, CancellationToken ct);
+    Task Delete(Guid id, int revision, CancellationToken ct);
     Task<SetResponse> Generate(GenerateSetRequest request, CancellationToken ct);
     Task<SetResponse> Get(Guid id, int? version, CancellationToken ct);
     Task<SetExportResponse> Export(Guid id, SetExportFormat format, int? version, CancellationToken ct);

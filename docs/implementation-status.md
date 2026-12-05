@@ -16,9 +16,9 @@ This increment is a functioning **backend foundation and personal-library planni
 | FR-008 audio analysis | Deferred; manual metadata supported |
 | FR-009 collections | Ordered owner-scoped collections and revisioned membership |
 | FR-010–019 sources/discovery/identity | Source and rights types established; live adapters, inbox and normalization workflows deferred |
-| FR-020–021 natural language | Model-backed set-intent preview with owner-scoped genre/mood vocabulary, validated requirements and bounded interpretation assumptions; the web builder fills editable requirements and can generate a set through a durable job or the synchronous endpoint |
+| FR-020–021 natural language | Model-backed set-intent preview with owner-scoped vocabulary, validated requirements and bounded interpretation assumptions; mood/vocals retained only when explicitly mentioned in the prompt; web builder fills editable requirements for durable or synchronous generation |
 | FR-022 manual controls | Duration/BPM/energy/genre/mood/vocals/territory/exclusions; multi-source controls later |
-| FR-023 candidate pool | Personal-library candidates, bounded at 5,000; multi-source identity resolution later |
+| FR-023 candidate pool | Personal-library candidates, bounded at 5,000; owner-scoped read-only cumulative eligibility diagnostics and blocking-filter messages; multi-source identity resolution later |
 | FR-024 rights filter | Planning/Mixable eligibility, license windows and territories; permissions fail closed |
 | FR-025–028 musical compatibility | Baseline deterministic filtering, BPM/Camelot/energy/genre scoring and energy curves |
 | FR-029–031 taste/recency/source scores | Deferred |
@@ -26,7 +26,7 @@ This increment is a functioning **backend foundation and personal-library planni
 | FR-033 results | Ordered snapshots, source/availability/rights, BPM/key/energy and concise reasons |
 | FR-034 missing tracks | Deferred until external references are enabled |
 | FR-035 lock | Locked positions preserved during regeneration; unavailable locks fail explicitly |
-| FR-036 replace | Manual eligible replacement and ranked alternative suggestions for the latest version; taste/recency signals later |
+| FR-036 replace | Manual eligible replacement and ranked alternative suggestions for the latest version, including the current track's score and reasons as a comparison baseline; taste/recency signals later |
 | FR-037 conversational editing | Deferred |
 | FR-038 versions | Immutable recoverable versions after edits/regeneration |
 | FR-039 explanation | Deterministic reasons plus Framework grounded-answer service with citations; local extractive provider by default in Development, configurable Azure provider not live-tested |
@@ -48,6 +48,13 @@ Implemented now in the backend: one API for both clients, DTO boundaries, metada
 Pending in the frontend: production mobile sign-in, native secure credential storage, mobile editing/quick-save and full native device testing. Playlist download UI awaits frontend integration with the export endpoint. Audio upload/playback, SignalR and external discovery await backend capabilities.
 
 Set-generation jobs are durable PostgreSQL rows with owner-scoped polling, leases and cancellation. Real-time notifications and other job kinds remain prepared designs for subsequent work.
+
+Set management includes owner-scoped revisioned deletion of a set and all its versions. The same
+transaction clears that owner's generation-job result links while retaining job history and
+library tracks. Capabilities advertise `setDeletion` and `setEligibility`. Eligibility diagnostics
+use the engine's musical and rights predicates; synchronous failures name the blocking filter,
+while failed jobs retain their error code and can be explained by submitting their requirements
+to the diagnostic endpoint. Frontend integration is a separate task.
 
 Job set creation and the conditional succeeded transition commit in one database transaction. If the lease is lost before completion, the set write rolls back and a reclaimed attempt may retry. Authentication, authorization and unmatched-route status responses use `application/problem+json` regardless of the request's `Accept` header. Prompt assumptions supplied by the model are limited to five short entries; mapping default assumptions are retained.
 
