@@ -20,10 +20,16 @@ public sealed class SetRequirementsRequest : IValidatableObject
     }
 }
 
-public sealed class GenerateSetRequest
+public sealed class GenerateSetRequest : IValidatableObject
 {
     [Required, StringLength(150)] public string Name { get; init; } = "";
     [Required] public SetRequirementsRequest Requirements { get; init; } = new();
+    public string? Variant { get; init; }
+    public IEnumerable<ValidationResult> Validate(ValidationContext context)
+    {
+        if (Variant is not (null or "best" or "opening" or "path"))
+            yield return new("Variant must be best, opening or path.", [nameof(Variant)]);
+    }
 }
 
 public sealed class RegenerateSetRequest
@@ -55,6 +61,12 @@ public sealed record SetTrackResponse(int Position, Guid TrackId, string Artist,
     string Version, int DurationSeconds, decimal? Bpm, string? MusicalKey, int? Energy,
     SourceType Source, string Availability, bool IsLocked, double Compatibility,
     IReadOnlyList<string> Reasons, RightsResponse Rights);
+
+public sealed record SetJourneysResponse(IReadOnlyList<SetJourneyResponse> Drafts);
+public sealed record SetJourneyResponse(string Variant, string Label, string Description,
+    IReadOnlyList<SetTrackResponse> Tracks, int DurationSeconds, IReadOnlyList<string> Warnings,
+    int? HealthScore, string? HealthGrade, IReadOnlyList<SetHealthSubScoreResponse> SubScores,
+    double OverlapWithBest, IReadOnlyList<string> Notes);
 
 public sealed record SetResponse(Guid Id, string Name, int Revision, int Version,
     SetRequirementsRequest Requirements, int DurationSeconds, IReadOnlyList<SetTrackResponse> Tracks,

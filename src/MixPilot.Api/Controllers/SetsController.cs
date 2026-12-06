@@ -11,6 +11,10 @@ namespace MixPilot.Api.Controllers;
 [ProducesResponseType<ProblemDetails>(422), ProducesResponseType<ProblemDetails>(409)]
 public sealed class SetsController(ISetService sets) : ControllerBase
 {
+    [HttpPost("journeys")]
+    [ProducesResponseType<CommonResult<SetJourneysResponse>>(200)]
+    public async Task<ActionResult<CommonResult<SetJourneysResponse>>> Journeys(SetRequirementsRequest request, CancellationToken ct) =>
+        CommonResult<SetJourneysResponse>.Success(await sets.Journeys(request, ct));
     [HttpPost("eligibility")]
     [ProducesResponseType<CommonResult<SetEligibilityResponse>>(200)]
     public async Task<ActionResult<CommonResult<SetEligibilityResponse>>> Eligibility(SetRequirementsRequest request, CancellationToken ct) =>

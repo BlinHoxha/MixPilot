@@ -18,7 +18,7 @@ public sealed class CapabilitiesController(AiFeatureOptions ai, IServiceProvider
     {
         bool interpretation = ai.Enabled && services.IsService(typeof(IStructuredGenerationModel));
         return CommonResult<CapabilitiesResponse>.Success(new("v1",
-            ["personalLibrary", "csvImport", "rekordboxImport", "collections", "djProfile", "deterministicSetPlanning", "setEditing", "setAlternatives", "setVersions", "setGenerationJobs", "djSoftwareExport", "setDeletion", "setEligibility", "setHealth", ..(ai.Enabled ? new[] { "setExplanations" } : Array.Empty<string>()), ..(interpretation ? new[] { "promptInterpretation" } : Array.Empty<string>())],
+            ["personalLibrary", "csvImport", "rekordboxImport", "collections", "djProfile", "deterministicSetPlanning", "setEditing", "setAlternatives", "setVersions", "setGenerationJobs", "djSoftwareExport", "setDeletion", "setEligibility", "setHealth", "setJourneys", ..(ai.Enabled ? new[] { "setExplanations" } : Array.Empty<string>()), ..(interpretation ? new[] { "promptInterpretation" } : Array.Empty<string>())],
             [..(interpretation ? Array.Empty<string>() : new[] { "promptInterpretation" }), "audioAnalysisJobs", "signalR", "externalDiscovery", "personalization"],
             100, 500, false, interpretation));
     }

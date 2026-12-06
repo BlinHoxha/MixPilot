@@ -12,6 +12,45 @@ public sealed class SetService(ISetRepository repository, ITrackRepository track
     ILogger<SetService> logger, TimeProvider clock)
     : MixPilotService<DjSet, ISetRepository>(repository, logger, clock), ISetService
 {
+    public async Task<SetJourneysResponse> Journeys(SetRequirementsRequest request, CancellationToken ct)
+    {
+        var journeys = engine.GenerateJourneys((await TrackCatalog.Load(trackRepository, ct)).Select(t => t.Snapshot()),
+            request.Domain(), Clock.GetUtcNow());
+        var best = journeys[0].Plan;
+        var bestIds = best.Tracks.Select(t => t.Track.Id).ToHashSet();
+        var bestHealth = SetHealth.Evaluate(best);
+        var drafts = new List<SetJourneyResponse>();
+        foreach (var journey in journeys)
+        {
+            var plan = journey.Plan;
+            var ids = plan.Tracks.Select(t => t.Track.Id).ToArray();
+            int shared = ids.Count(bestIds.Contains);
+            double overlap = shared / (double)Math.Max(bestIds.Count, ids.Length);
+            var health = journey.Variant == "best" ? bestHealth : SetHealth.Evaluate(plan);
+            string label = journey.Variant switch { "opening" => "Different opening", "path" => "Different path", _ => "Best match" };
+            string TrackName(PlannedTrack t) => $"{t.Track.Artist} — {t.Track.Title}";
+            string description = journey.Variant switch
+            {
+                "opening" => ids[0] == best.Tracks[0].Track.Id ? "No different opening fits the current requirements." :
+                    $"Opens with {TrackName(plan.Tracks[0])} instead of {TrackName(best.Tracks[0])}",
+                "path" => $"Avoids {bestIds.Count - shared} of the best draft's tracks",
+                _ => "Highest-ranked greedy draft for the current requirements."
+            };
+            var notes = new List<string>();
+            if (journey.Variant != "best" && overlap > 0.6)
+                notes.Add(FormattableString.Invariant($"Shares {Math.Round(overlap * 100)}% of its tracks with Best match (small library)"));
+            if (bestHealth.Score - health.Score is > 10)
+                notes.Add($"Scores {bestHealth.Score - health.Score} points below Best match");
+            var same = drafts.FirstOrDefault(d => d.Tracks.Select(t => t.TrackId).SequenceEqual(ids));
+            if (same is not null) notes.Add($"Same as {same.Label}");
+            drafts.Add(new(journey.Variant, label, description, plan.Tracks.Select(t => t.Response()).ToArray(),
+                plan.DurationSeconds, plan.Warnings, health.Score, health.Grade,
+                health.SubScores.Select(s => new SetHealthSubScoreResponse(s.Name, s.Score, s.Weight, s.Explanation)).ToArray(),
+                Math.Round(overlap, 2), notes));
+        }
+        return new(drafts);
+    }
+
     public async Task<SetEligibilityResponse> Eligibility(SetRequirementsRequest request, CancellationToken ct)
     {
         var result = DjEngine.DiagnoseEligibility((await TrackCatalog.Load(trackRepository, ct)).Select(t => t.Snapshot()),
@@ -29,7 +68,8 @@ public sealed class SetService(ISetRepository repository, ITrackRepository track
 
     public async Task<SetResponse> Generate(GenerateSetRequest request, CancellationToken ct)
     {
-        var plan = engine.Generate((await TrackCatalog.Load(trackRepository, ct)).Select(t => t.Snapshot()), request.Requirements.Domain(), Clock.GetUtcNow());
+        var plan = engine.GenerateVariant((await TrackCatalog.Load(trackRepository, ct)).Select(t => t.Snapshot()),
+            request.Requirements.Domain(), Clock.GetUtcNow(), request.Variant);
         var set = new DjSet { Id = Guid.NewGuid(), Name = request.Name.Trim() };
         AddVersion(set, plan); await PersistNew(set, ct);
         return Response(set, set.Versions.Single(), plan);

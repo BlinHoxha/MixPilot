@@ -38,6 +38,7 @@ Pagination is one-based: `pageNumber=1&pageSize=20` with a maximum size of 100. 
 | GET/PUT | `/api/v1/me/profile` | DJ preferences |
 | GET | `/api/v1/sets` | Lightweight summaries, not full track lists |
 | POST | `/api/v1/sets/generate` | Structured personal-library set generation |
+| POST | `/api/v1/sets/journeys` | Preview three alternative drafts with health and overlap; nothing saved |
 | POST | `/api/v1/sets/eligibility` | Read-only cumulative eligibility diagnostics for structured requirements |
 | GET | `/api/v1/sets/{id}` | Latest set plan |
 | DELETE | `/api/v1/sets/{id}?expectedRevision=N` | Revisioned removal of a set and its versions; clears its owner's job result links |
@@ -64,6 +65,47 @@ only when the prompt mentions `vocal`, `vocals`, `vocalist`, `instrumental`, `in
 `acapella`, `a cappella`, `singing`, `singer`, `lyrics`, `no vocals` or `without vocals` as whole
 words or phrases. Otherwise the field is null and a mapping assumption explains the removal.
 Genre, BPM, duration and energy-curve mapping are unchanged.
+
+## Alternative set journeys
+
+`POST /api/v1/sets/journeys` accepts `SetRequirementsRequest` directly, with the same validation,
+owner-scoped 5,000-track library limit, rights and musical eligibility as synchronous generation.
+It returns `CommonResult<SetJourneysResponse>` with `drafts` in this order:
+
+| Variant | Label | Generation rule |
+| --- | --- | --- |
+| `best` | Best match | Existing deterministic greedy ranking, unchanged |
+| `opening` | Different opening | Forbid the best draft's first track at the unlocked opening position; it remains eligible later |
+| `path` | Different path | Subtract **0.15** from the ranking value of every track used in best; those tracks remain eligible |
+
+Each draft contains `variant`, `label`, a factual one-line `description`, `tracks` (the same
+metadata, rights, scores and reasons as a saved set's tracks), `durationSeconds`, generation
+`warnings`, nullable `healthScore` and `healthGrade`, `subScores` (the same shape and formula
+as set health), `overlapWithBest` and `notes`. Health describes metadata planning, not audio
+analysis. Existing generation warnings, including missing key metadata and underfill, are retained.
+
+Overlap is the shared track count divided by the larger draft's track count, rounded to two
+decimals (midpoints to even); best has overlap 1. Alternative drafts with unrounded overlap
+above 0.6 include `Shares {p}% of its tracks with Best match (small library)`, with the percentage
+rounded to a whole number. A health score more than 10 points below best adds
+`Scores {d} points below Best match`. An ordered track-ID list equal to an earlier draft adds
+`Same as {label}`, naming the first such draft. All three drafts are returned even when equal;
+clients may hide duplicates. If no different opener fits the duration budget, opening equals
+best and reports that fact. A small library never fails merely because it cannot offer variety.
+When best itself cannot be generated, this endpoint returns the same 422 `no_eligible_tracks`
+and diagnostic detail as synchronous generation.
+
+`POST /api/v1/sets/generate` accepts optional `variant`: `null` or `best` preserves existing
+generation; `opening` and `path` use the corresponding preview rule. Values are case-sensitive;
+other strings, including the empty string, return 400 `validation_failed`. Ties still use track
+ID, and penalties affect ranking only, not the reported transition compatibility.
+Generation is deterministic for the same requirements, library metadata and rights eligibility.
+Saving follows the current library at save time: it reproduces the preview order when those
+inputs are unchanged; edits, deletions, rights expiry or changed requirements can change it.
+Only saving persists a set. Preview requires no name, writes nothing and accepts no idempotency
+key. Capabilities advertise `setJourneys`. Set-generation jobs retain their existing request
+and persisted requirements meaning, with no variant option; save a chosen preview through the
+synchronous generation endpoint. Regeneration and locked-position behavior are unchanged.
 
 ## Set eligibility and deletion
 

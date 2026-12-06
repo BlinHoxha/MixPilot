@@ -1,5 +1,14 @@
 namespace MixPilot.Domain;
 
+public sealed record GenerationOptions
+{
+    public Guid? ForbiddenOpeningTrackId { get; init; }
+    public IReadOnlySet<Guid> PenalizedTrackIds { get; init; } = new HashSet<Guid>();
+    public const double Penalty = 0.15;
+}
+
+public sealed record SetJourney(string Variant, SetPlan Plan);
+
 public sealed record SetRequirements(int DurationSeconds, decimal MinBpm, decimal MaxBpm,
     string? Genre, string? Mood, bool? HasVocals, EnergyCurve EnergyCurve, SetMode Mode,
     string Territory, Guid[] ExcludedTrackIds);

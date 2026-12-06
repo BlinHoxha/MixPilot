@@ -22,8 +22,8 @@ This increment is a functioning **backend foundation and personal-library planni
 | FR-024 rights filter | Planning/Mixable eligibility, license windows and territories; permissions fail closed |
 | FR-025–028 musical compatibility | Deterministic filtering, BPM/graded Camelot distance/energy/genre scoring and energy curves; directional +7 key moves and three-level key reasons |
 | FR-029–031 taste/recency/source scores | Deferred |
-| FR-032 optimization | Bounded greedy sequence with duration limits; global/hybrid optimization deferred |
-| FR-033 results | Ordered snapshots, source/availability/rights, BPM/key/energy and concise reasons; computed 0–100 set health with weighted harmonic, energy, BPM and artist diversity scores, grades and per-transition flags |
+| FR-032 optimization | Bounded greedy sequence with duration limits; deterministic best/different-opening/different-path journeys with optional 0.15 track-ranking penalty and synchronous variant save; global/hybrid optimization deferred |
+| FR-033 results | Ordered snapshots, source/availability/rights, BPM/key/energy and concise reasons; computed 0–100 set health with weighted harmonic, energy, BPM and artist diversity scores, grades and per-transition flags; three read-only journey drafts with health, overlap and duplicate/quality notes |
 | FR-034 missing tracks | Deferred until external references are enabled |
 | FR-035 lock | Locked positions preserved during regeneration; unavailable locks fail explicitly |
 | FR-036 replace | Manual eligible replacement and ranked alternative suggestions for the latest version, including the current track's score/reasons baseline and predicted overall health with its delta; predictions retain the other tracks' saved snapshots; taste/recency signals later |
@@ -48,6 +48,12 @@ Implemented now in the backend: one API for both clients, DTO boundaries, metada
 Pending in the frontend: production mobile sign-in, native secure credential storage, mobile editing/quick-save and full native device testing. Playlist download UI awaits frontend integration with the export endpoint. Audio upload/playback, SignalR and external discovery await backend capabilities.
 
 Set-generation jobs are durable PostgreSQL rows with owner-scoped polling, leases and cancellation. Real-time notifications and other job kinds remain prepared designs for subsequent work.
+
+Alternative journeys preview three owner-scoped drafts without saving. A chosen variant is saved
+through synchronous generation and follows the current library at save time. Small-library
+overlap, duplicate orders and health regressions are reported rather than hidden. Default
+generation, jobs and saved-set regeneration retain their existing behavior. The web journey
+picker is a separate frontend task.
 
 Set management includes owner-scoped revisioned deletion of a set and all its versions. The same
 transaction clears that owner's generation-job result links while retaining job history and

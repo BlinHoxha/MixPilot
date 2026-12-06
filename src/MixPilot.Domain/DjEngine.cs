@@ -6,7 +6,7 @@ public sealed class DjEngine
     public const int MaxTracks = 200;
 
     public SetPlan Generate(IEnumerable<TrackSnapshot> candidates, SetRequirements requirements,
-        DateTimeOffset now, IReadOnlyList<PlannedTrack>? existing = null)
+        DateTimeOffset now, IReadOnlyList<PlannedTrack>? existing = null, GenerationOptions? options = null)
     {
         var library = candidates.ToArray();
         var eligible = library.Where(t => IsEligible(t, requirements, now)).OrderBy(t => t.Id).ToList();
@@ -41,9 +41,11 @@ public sealed class DjEngine
                 double progress = Math.Clamp(elapsed / (double)requirements.DurationSeconds, 0, 1);
                 double targetEnergy = TargetEnergy(requirements.EnergyCurve, progress);
                 chosen = eligible.Where(t => !used.Contains(t.Id) &&
+                        (position != 1 || t.Id != options?.ForbiddenOpeningTrackId) &&
                         !locked.Values.Any(l => l.Track.Id == t.Id) && elapsed + reserved + t.DurationSeconds <= budget)
                     .OrderByDescending(t => 0.65 * Compatibility(previous, t) +
-                        0.35 * (1 - Math.Abs(t.Energy!.Value - targetEnergy) / 9.0))
+                        0.35 * (1 - Math.Abs(t.Energy!.Value - targetEnergy) / 9.0) -
+                        (options?.PenalizedTrackIds.Contains(t.Id) == true ? GenerationOptions.Penalty : 0))
                     .ThenBy(t => t.Id).FirstOrDefault();
                 if (chosen is null && hasFutureLocks)
                     throw new RuleViolation("locked_position_unreachable", "Not enough eligible tracks fit before a locked position. Unlock or move that track.");
@@ -72,6 +74,41 @@ public sealed class DjEngine
         if (output.Count == MaxTracks) warnings.Add("The 200-track planning limit was reached.");
         if (output.Any(t => t.Track.MusicalKey is null)) warnings.Add("Some tracks lack key metadata; harmonic scoring is incomplete.");
         return new(requirements, output.ToArray(), warnings.ToArray());
+    }
+
+    public SetPlan GenerateVariant(IEnumerable<TrackSnapshot> candidates, SetRequirements requirements,
+        DateTimeOffset now, string? variant)
+    {
+        if (variant is not (null or "best" or "opening" or "path"))
+            throw new RuleViolation("validation_failed", "Variant must be best, opening or path.", 400);
+        var library = candidates.ToArray();
+        var best = Generate(library, requirements, now);
+        return Variation(library, requirements, now, variant ?? "best", best);
+    }
+
+    public IReadOnlyList<SetJourney> GenerateJourneys(IEnumerable<TrackSnapshot> candidates,
+        SetRequirements requirements, DateTimeOffset now)
+    {
+        var library = candidates.ToArray();
+        var best = Generate(library, requirements, now);
+        return new[] { "best", "opening", "path" }
+            .Select(variant => new SetJourney(variant, Variation(library, requirements, now, variant, best))).ToArray();
+    }
+
+    private SetPlan Variation(TrackSnapshot[] library, SetRequirements requirements, DateTimeOffset now,
+        string variant, SetPlan best)
+    {
+        if (variant == "best") return best;
+        if (variant == "opening")
+        {
+            var opener = best.Tracks[0].Track.Id;
+            // A one-choice library still previews three drafts, with duplication reported by the caller.
+            if (!library.Any(t => t.Id != opener && IsEligible(t, requirements, now) &&
+                    t.DurationSeconds <= (int)Math.Floor(requirements.DurationSeconds * 1.1))) return best;
+            return Generate(library, requirements, now, options: new() { ForbiddenOpeningTrackId = opener });
+        }
+        return Generate(library, requirements, now, options: new()
+        { PenalizedTrackIds = best.Tracks.Select(t => t.Track.Id).ToHashSet() });
     }
 
     public IReadOnlyList<RankedAlternative> RankAlternatives(SetPlan plan, int position,
