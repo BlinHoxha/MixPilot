@@ -5,6 +5,33 @@ public sealed class DjEngine
 {
     public const int MaxTracks = 200;
 
+    public LiveNextRanking RankNextTracks(TrackSnapshot current, IEnumerable<TrackSnapshot> library,
+        LiveNextOptions request, DateTimeOffset now)
+    {
+        var requirements = new SetRequirements(1, current.Bpm is { } bpm ? bpm - request.BpmWindow : 0,
+            current.Bpm is { } knownBpm ? knownBpm + request.BpmWindow : 1000,
+            request.Genre, null, null, EnergyCurve.GradualBuild, SetMode.Planning, request.Territory,
+            [.. request.PlayedTrackIds, current.Id]);
+        var eligible = library.Where(t => IsEligible(t, requirements, now)).ToArray();
+        int direction = request.EnergyDirection switch { "up" => 1, "down" => -1, _ => 0 };
+        double? target = current.Energy is { } energy ? Math.Clamp(energy + direction, 1, 10) : null;
+        var ranked = eligible.Select(t =>
+        {
+            double transition = Compatibility(current, t);
+            double fit = target is { } value ? 1 - Math.Abs(t.Energy!.Value - value) / 9 : 1;
+            return (Track: t, Transition: transition, Score: 0.7 * transition + 0.3 * fit);
+        }).OrderByDescending(t => t.Score).ThenBy(t => t.Track.Id).Take(request.Limit);
+        return new(eligible.Length, ranked.Select(t =>
+        {
+            string key = KeyReason(HarmonicScore(current.MusicalKey, t.Track.MusicalKey));
+            string bpmReason = current.Bpm is { } value
+                ? FormattableString.Invariant($"BPM {t.Track.Bpm!.Value - value:+0.##;-0.##;±0}") : "BPM unknown";
+            string energyReason = current.Energy is null ? "Energy unknown" : $"Energy {current.Energy} → {t.Track.Energy}";
+            return new RankedNextTrack(t.Track, Math.Round(t.Score, 3), Math.Round(t.Transition, 3), key,
+                [bpmReason, key, energyReason]);
+        }).ToArray());
+    }
+
     public SetPlan Generate(IEnumerable<TrackSnapshot> candidates, SetRequirements requirements,
         DateTimeOffset now, IReadOnlyList<PlannedTrack>? existing = null, GenerationOptions? options = null)
     {

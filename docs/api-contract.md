@@ -24,6 +24,7 @@ Pagination is one-based: `pageNumber=1&pageSize=20` with a maximum size of 100. 
 | Method | Route | Contract |
 | --- | --- | --- |
 | GET | `/api/v1/capabilities` | Available/planned features and limits |
+| POST | `/api/v1/live/next` | Read-only ranked next tracks from the owner's library |
 | POST | `/api/v1/set-generation-jobs` | Queue durable set generation; returns 202, a job body and `Location` |
 | GET | `/api/v1/jobs` | Owner-scoped newest-first job page |
 | GET | `/api/v1/jobs/{id}` | Owner-scoped job status and result set ID |
@@ -357,6 +358,52 @@ of `keyClash` (valid harmonic < 0.45), `bpmJump` (absolute delta > 6), `energyDr
 null harmonic and the shared limited/unknown reason, without a `keyClash` flag.
 Warnings report excluded track counts and the usable transition or track coverage.
 Capabilities advertise `setHealth`.
+
+## Live next-track recommendations
+
+`POST /api/v1/live/next` ranks the next track from the authenticated owner's current library
+(up to 5,000 tracks). Capability: `liveNextTrack`. It reads metadata only, saves no play history
+or sets, changes no revisions and needs no idempotency key.
+
+```json
+{
+  "currentTrackId": "00000001-0000-0000-0000-000000000000",
+  "territory": "HU",
+  "playedTrackIds": [],
+  "energyDirection": "hold",
+  "bpmWindow": 6,
+  "limit": 5
+}
+```
+
+`currentTrackId` must be a nonempty GUID and `territory` is required, two uppercase letters.
+`playedTrackIds` defaults to empty (maximum 500 IDs); `energyDirection` is `up`, `hold` (default)
+or `down`; `bpmWindow` is 0–20 (default 6); optional `genre` is at most 100 characters and uses
+exact case-insensitive matching; `limit` is 1–10 (default 5). Invalid inputs return 400
+`validation_failed`; an unknown or another owner's current track returns 404 `not_found`.
+
+Candidates must meet generation's Planning eligibility: known BPM, energy 1–10, positive
+duration, current reference rights, license dates and territory, optional genre, and BPM within
+the inclusive current BPM ± window. Unknown current BPM removes the window (0–1000).
+There is no mood, vocal or duration-budget filter. The current track and all played IDs are
+excluded; another owner's tracks are never considered. The current track may have unknown
+metadata; candidates still require generation's metadata and rights.
+
+Ranking uses `0.7 × Compatibility(current, candidate) + 0.3 × energyFit`, with the unchanged
+40% BPM / 30% graded Camelot / 20% energy / 10% genre compatibility. Energy fit is
+`1 − abs(candidate.energy − target) / 9`, where target is current energy +1 for `up`, unchanged
+for `hold`, or −1 for `down`, clamped to 1–10. Unknown current energy gives every candidate
+energy fit 1. Sort by full-precision score descending, then track ID; report score and transition
+compatibility rounded to three decimals.
+
+The `CommonResult<LiveNextResponse>` data contains `currentTrackId`, `energyDirection`,
+`eligibleCount` (before limiting), and `items`. Each item contains `trackId`, `artist`, `title`,
+`version`, `durationSeconds`, `bpm`, `musicalKey`, `energy`, `genre`, `score`, `transition`,
+`keyReason` and ordered `reasons`: signed `BPM +1.25`, `BPM -1.25` or `BPM ±0` (or
+`BPM unknown`), the shared key reason, then `Energy 5 → 6` (or `Energy unknown`). Numeric
+reasons use invariant decimal formatting. No candidates returns 200 with `items: []` and
+`eligibleCount: 0`. This beta recommendation is a metadata planning aid; playback, DJ-software
+integration and persisted play history are separate work.
 
 ## Authentication, caching and transport
 
