@@ -14,6 +14,54 @@ public sealed class AlternativesTests
     private static SetPlan Plan(SetRequirements requirements, params TrackSnapshot[] tracks) => new(requirements,
         tracks.Select((track, index) => new PlannedTrack(index + 1, track, false, 1, [])).ToArray(), []);
 
+    [Theory]
+    [InlineData("8A", "8A", "Compatible Camelot keys.", 1.0)]
+    [InlineData("8A", "9A", "Compatible Camelot keys.", 0.955)]
+    [InlineData("8A", "8B", "Compatible Camelot keys.", 0.955)]
+    [InlineData("8A", "9B", "Workable Camelot key change.", 0.895)]
+    [InlineData("8A", "10A", "Workable Camelot key change.", 0.865)]
+    [InlineData("8A", "3A", "Workable Camelot key change.", 0.85)]
+    [InlineData("3A", "8A", "Key compatibility is limited or unknown.", 0.745)]
+    [InlineData("8A", "11A", "Key compatibility is limited or unknown.", 0.79)]
+    [InlineData("8A", "2B", "Key compatibility is limited or unknown.", 0.745)]
+    [InlineData("8A", null, "Key compatibility is limited or unknown.", 0.7)]
+    public void Alternative_key_reasons_and_transition_scores_follow_each_neighbours_mix_order(
+        string from, string? to, string reason, double transition)
+    {
+        var earlier = Track(1) with { MusicalKey = from };
+        var later = Track(2) with { MusicalKey = to };
+        var afterPrevious = Track(10) with { MusicalKey = to };
+        var beforeNext = Track(11) with { MusicalKey = from };
+
+        var previous = Assert.Single(engine.RankAlternatives(
+            Plan(Requirements(600), earlier, later), 2, [afterPrevious], Now, 1, out var currentAfter));
+        var next = Assert.Single(engine.RankAlternatives(
+            Plan(Requirements(600), earlier, later), 1, [beforeNext], Now, 1, out var currentBefore));
+
+        Assert.Equal($"Previous: {reason}", previous.Reasons[1]);
+        Assert.Equal($"Next: {reason}", next.Reasons[1]);
+        Assert.Equal(transition, previous.Transition);
+        Assert.Equal(transition, next.Transition);
+        Assert.NotNull(currentAfter);
+        Assert.NotNull(currentBefore);
+        Assert.Equal(previous.Reasons[1], currentAfter.Reasons[1]);
+        Assert.Equal(next.Reasons[1], currentBefore.Reasons[1]);
+        Assert.Equal(transition, currentAfter.Transition);
+        Assert.Equal(transition, currentBefore.Transition);
+    }
+
+    [Fact]
+    public void Middle_alternative_distinguishes_directional_previous_and_next_key_changes()
+    {
+        var plan = Plan(Requirements(), Track(1), Track(2), Track(3));
+        var candidate = Track(10) with { MusicalKey = "3A" };
+        var result = Assert.Single(engine.RankAlternatives(plan, 2, [candidate], Now, 1));
+
+        Assert.Equal("Previous: Workable Camelot key change. Next: Key compatibility is limited or unknown.",
+            result.Reasons[1]);
+        Assert.Equal(0.798, result.Transition); // Mean of 8A -> 3A (.85) and 3A -> 8A (.745).
+    }
+
     [Fact]
     public void Current_baseline_uses_the_same_neighbours_curve_and_unrounded_formula()
     {

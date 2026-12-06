@@ -15,8 +15,68 @@ public sealed class DjEngineTests
     [InlineData("8A", "2B", 0.15)]
     [InlineData(null, "8A", 0)]
     [InlineData("13A", "1A", 0)]
-    public void Harmonic_rules_handle_wraparound_relative_keys_and_unknowns(string? a, string? b, double expected) =>
-        Assert.Equal(expected, DjEngine.HarmonicScore(a, b));
+    [InlineData("8A", "9A", 0.85)]
+    [InlineData("1B", "12B", 0.85)]
+    [InlineData("8A", "9B", 0.65)]
+    [InlineData("8B", "7A", 0.65)]
+    [InlineData("12B", "1A", 0.65)]
+    [InlineData("8A", "10A", 0.55)]
+    [InlineData("12A", "2A", 0.55)]
+    [InlineData("1A", "11A", 0.55)]
+    [InlineData("8A", "3A", 0.5)]
+    [InlineData("11A", "6A", 0.5)]
+    [InlineData("8B", "3B", 0.5)]
+    [InlineData("3A", "8A", 0.15)]
+    [InlineData("8A", "1A", 0.15)]
+    [InlineData("8A", "11A", 0.3)]
+    [InlineData("11B", "8B", 0.3)]
+    [InlineData("8A", "10B", 0.15)]
+    [InlineData("8A", "3B", 0.15)]
+    [InlineData("8A", "12A", 0.15)]
+    [InlineData("8A", null, 0)]
+    [InlineData("8A", "0B", 0)]
+    [InlineData("8A", "8C", 0)]
+    [InlineData("", "8A", 0)]
+    [InlineData("8a", "10a", 0.55)]
+    public void Harmonic_rules_grade_circular_distance_and_direction(string? from, string? to, double expected) =>
+        Assert.Equal(expected, DjEngine.HarmonicScore(from, to));
+
+    [Theory]
+    [InlineData("8A", "8A", "Compatible Camelot keys.")]
+    [InlineData("8A", "9A", "Compatible Camelot keys.")]
+    [InlineData("8A", "8B", "Compatible Camelot keys.")]
+    [InlineData("8A", "9B", "Workable Camelot key change.")]
+    [InlineData("8A", "10A", "Workable Camelot key change.")]
+    [InlineData("8A", "3A", "Workable Camelot key change.")]
+    [InlineData("3A", "8A", "Key compatibility is limited or unknown.")]
+    [InlineData("8A", "11A", "Key compatibility is limited or unknown.")]
+    [InlineData("8A", "2B", "Key compatibility is limited or unknown.")]
+    [InlineData("8A", null, "Key compatibility is limited or unknown.")]
+    public void Generation_reports_key_reasons_in_mix_order(string from, string? to, string reason)
+    {
+        var opening = Track(1) with { MusicalKey = from };
+        var following = Track(2) with { MusicalKey = to };
+        var plan = new DjEngine().Generate([following, opening],
+            Requirements() with { DurationSeconds = 600 }, Now);
+
+        Assert.Equal(new[] { opening.Id, following.Id }, plan.Tracks.Select(t => t.Track.Id));
+        Assert.Equal(reason, plan.Tracks[1].Reasons[1]);
+    }
+
+    [Fact]
+    public void Generation_prefers_an_energy_boost_key_over_an_otherwise_identical_clash()
+    {
+        var opening = Track(1);
+        var clash = Track(2) with { MusicalKey = "2B" };
+        var boost = Track(3) with { MusicalKey = "10A" };
+        var plan = new DjEngine().Generate([clash, boost, opening],
+            Requirements() with { DurationSeconds = 600 }, Now);
+
+        // All opening scores tie, then the clash's lower ID would win under the old key rule.
+        Assert.Equal(new[] { opening.Id, boost.Id }, plan.Tracks.Select(t => t.Track.Id));
+        Assert.Equal(0.865, plan.Tracks[1].Compatibility);
+        Assert.Equal("Workable Camelot key change.", plan.Tracks[1].Reasons[1]);
+    }
 
     [Fact]
     public void Rights_require_permissions_and_current_territorial_entitlement()

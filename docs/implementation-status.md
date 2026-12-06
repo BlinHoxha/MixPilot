@@ -20,7 +20,7 @@ This increment is a functioning **backend foundation and personal-library planni
 | FR-022 manual controls | Duration/BPM/energy/genre/mood/vocals/territory/exclusions; multi-source controls later |
 | FR-023 candidate pool | Personal-library candidates, bounded at 5,000; owner-scoped read-only cumulative eligibility diagnostics and blocking-filter messages; multi-source identity resolution later |
 | FR-024 rights filter | Planning/Mixable eligibility, license windows and territories; permissions fail closed |
-| FR-025–028 musical compatibility | Baseline deterministic filtering, BPM/Camelot/energy/genre scoring and energy curves |
+| FR-025–028 musical compatibility | Deterministic filtering, BPM/graded Camelot distance/energy/genre scoring and energy curves; directional +7 key moves and three-level key reasons |
 | FR-029–031 taste/recency/source scores | Deferred |
 | FR-032 optimization | Bounded greedy sequence with duration limits; global/hybrid optimization deferred |
 | FR-033 results | Ordered snapshots, source/availability/rights, BPM/key/energy and concise reasons |

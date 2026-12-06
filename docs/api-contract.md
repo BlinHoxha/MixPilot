@@ -246,6 +246,18 @@ the same neighbours and energy target, with duration fit 1. This baseline remain
 cannot be scored (missing BPM, invalid/missing energy or non-positive duration); candidate ranking
 is unchanged.
 
+Camelot scoring uses circular number distance in mix order (earlier track to later track):
+same key 1; same-letter neighbours or same-number relative keys 0.85; opposite-letter
+neighbours 0.65; same-letter distance 2 (energy boost) 0.55; same-letter upward +7
+(modulo 12) 0.5; same-letter distance 3 scores 0.3; other valid moves score 0.15;
+unknown or invalid keys score 0. Only the +7 rule is directional: 8A to 3A scores 0.5,
+while 3A to 8A scores 0.15. Key scoring retains its 30% weight within transition
+compatibility. Generation and alternatives report "Compatible Camelot keys." for key
+scores >= 0.8, "Workable Camelot key change." for scores >= 0.45 and < 0.8, and
+"Key compatibility is limited or unknown." otherwise. Alternatives evaluate the previous
+track to the candidate and the candidate to the next track. Saved set snapshots retain
+their stored scores and reasons; this rule applies when calculating new scores.
+
 ## Authentication, caching and transport
 
 Use an OIDC provider with client-appropriate authorization code + PKCE flows when the frontend is built. Web and native clients must request the same backend audience. Native tokens belong in secure platform storage. No secrets belong in client bundles. Authentication does not yet include an app-hosted account system.

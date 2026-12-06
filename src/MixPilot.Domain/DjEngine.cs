@@ -54,7 +54,7 @@ public sealed class DjEngine
             output.Add(new(position, chosen, isLocked, Math.Round(Compatibility(previous, chosen), 3),
                 previous is null ? ["Opening track selected for the requested energy curve."] :
                 [$"BPM difference: {Math.Abs(chosen.Bpm!.Value - previous.Bpm!.Value):0.##}.",
-                 HarmonicScore(previous.MusicalKey, chosen.MusicalKey) >= 0.8 ? "Compatible Camelot keys." : "Key compatibility is limited or unknown.",
+                 KeyReason(HarmonicScore(previous.MusicalKey, chosen.MusicalKey)),
                  $"Energy {chosen.Energy}/10; {requirements.EnergyCurve} progression."]));
         }
         if (output.Count == 0)
@@ -134,8 +134,10 @@ public sealed class DjEngine
             if (neighbour is null) continue;
             bpm.Add(neighbour.Bpm is null ? $"{label} BPM difference: unknown." :
                 FormattableString.Invariant($"{label} BPM difference: {Math.Abs(candidate.Bpm!.Value - neighbour.Bpm.Value):0.##}."));
-            keys.Add($"{label}: " + (HarmonicScore(candidate.MusicalKey, neighbour.MusicalKey) >= 0.8
-                ? "Compatible Camelot keys." : "Key compatibility is limited or unknown."));
+            double harmonic = label == "Previous"
+                ? HarmonicScore(neighbour.MusicalKey, candidate.MusicalKey)
+                : HarmonicScore(candidate.MusicalKey, neighbour.MusicalKey);
+            keys.Add($"{label}: " + KeyReason(harmonic));
         }
         var reasons = new List<string>();
         if (bpm.Count > 0) { reasons.Add(string.Join(" ", bpm)); reasons.Add(string.Join(" ", keys)); }
@@ -183,13 +185,29 @@ public sealed class DjEngine
         return 0.4 * bpm + 0.3 * HarmonicScore(from.MusicalKey, to.MusicalKey) + 0.2 * energy + 0.1 * genre;
     }
 
-    public static double HarmonicScore(string? first, string? second)
+    public static double HarmonicScore(string? from, string? to)
     {
-        if (!TryKey(first, out int a, out char modeA) || !TryKey(second, out int b, out char modeB)) return 0;
+        if (!TryKey(from, out int a, out char modeA) || !TryKey(to, out int b, out char modeB)) return 0;
+        int up = (b - a + 12) % 12;
+        int distance = Math.Min(up, 12 - up);
         if (a == b && modeA == modeB) return 1;
-        if (a == b || modeA == modeB && (Math.Abs(a - b) == 1 || Math.Abs(a - b) == 11)) return 0.85;
+        if (a == b || modeA == modeB && distance == 1) return 0.85;
+        if (distance == 1) return 0.65;
+        if (modeA == modeB)
+        {
+            if (distance == 2) return 0.55;
+            if (up == 7) return 0.5;
+            if (distance == 3) return 0.3;
+        }
         return 0.15;
     }
+
+    private static string KeyReason(double score) => score switch
+    {
+        >= 0.8 => "Compatible Camelot keys.",
+        >= 0.45 => "Workable Camelot key change.",
+        _ => "Key compatibility is limited or unknown."
+    };
 
     private static bool TryKey(string? key, out int number, out char mode)
     {
