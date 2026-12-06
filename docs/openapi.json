@@ -2105,6 +2105,117 @@
         }
       }
     },
+    "/api/v1/sets/{id}/health": {
+      "get": {
+        "tags": [
+          "Sets"
+        ],
+        "operationId": "Sets_Health",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "422": {
+            "description": "Domain constraints not satisfied",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision or resource conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemResponse"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetHealthResponseCommonResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request validation failed",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permission denied",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/sets/{id}/export": {
       "get": {
         "tags": [
@@ -4709,6 +4820,168 @@
             "minLength": 1,
             "pattern": "^[A-Z]{2}$",
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SetHealthResponse": {
+        "type": "object",
+        "properties": {
+          "setId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "score": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "grade": {
+            "type": "string",
+            "nullable": true
+          },
+          "weights": {
+            "$ref": "#/components/schemas/SetHealthWeightsResponse"
+          },
+          "subScores": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SetHealthSubScoreResponse"
+            }
+          },
+          "transitions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SetHealthTransitionResponse"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "SetHealthResponseCommonResult": {
+        "type": "object",
+        "properties": {
+          "succeeded": {
+            "type": "boolean"
+          },
+          "data": {
+            "$ref": "#/components/schemas/SetHealthResponse"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "SetHealthSubScoreResponse": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "score": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "weight": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "explanation": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SetHealthTransitionResponse": {
+        "type": "object",
+        "properties": {
+          "position": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "fromTrackId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "toTrackId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fromKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "toKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "harmonic": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "keyReason": {
+            "type": "string"
+          },
+          "bpmDelta": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "bpm": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "energyDelta": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "transition": {
+            "type": "number",
+            "format": "double"
+          },
+          "flags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "SetHealthWeightsResponse": {
+        "type": "object",
+        "properties": {
+          "harmonic": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "energy": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "bpm": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "diversity": {
+            "type": "integer",
+            "format": "int32"
           }
         },
         "additionalProperties": false

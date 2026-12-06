@@ -42,6 +42,19 @@ public sealed class SetService(ISetRepository repository, ITrackRepository track
         return Response(set, selected, Read(selected));
     }
 
+    public async Task<SetHealthResponse> Health(Guid id, int? version, CancellationToken ct)
+    {
+        var set = await Require(id, ct);
+        var selected = version is null ? set.Versions.MaxBy(v => v.Number)! : set.Versions.SingleOrDefault(v => v.Number == version) ?? throw Missing();
+        var health = SetHealth.Evaluate(Read(selected));
+        return new(set.Id, selected.Number, health.Score, health.Grade,
+            new(SetHealth.HarmonicWeight, SetHealth.EnergyWeight, SetHealth.BpmWeight, SetHealth.DiversityWeight),
+            health.SubScores.Select(s => new SetHealthSubScoreResponse(s.Name, s.Score, s.Weight, s.Explanation)).ToArray(),
+            health.Transitions.Select(t => new SetHealthTransitionResponse(t.Position, t.FromTrackId, t.ToTrackId,
+                t.FromKey, t.ToKey, t.Harmonic, t.KeyReason, t.BpmDelta, t.Bpm, t.EnergyDelta, t.Transition, t.Flags)).ToArray(),
+            health.Warnings);
+    }
+
     public async Task<SetExportResponse> Export(Guid id, SetExportFormat format, int? version, CancellationToken ct)
     {
         var set = await Require(id, ct);

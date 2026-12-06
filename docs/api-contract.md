@@ -258,6 +258,49 @@ scores >= 0.8, "Workable Camelot key change." for scores >= 0.45 and < 0.8, and
 track to the candidate and the candidate to the next track. Saved set snapshots retain
 their stored scores and reasons; this rule applies when calculating new scores.
 
+## Set health
+
+`GET /api/v1/sets/{id}/health?version=N` returns `CommonResult<SetHealthResponse>`.
+Omitting `version` selects the latest saved version, including when an earlier version is approved.
+An explicit version must be an integer >= 1; an unknown version, set or another owner's set
+returns 404 `not_found`. This read changes no revision, version or approval. It evaluates the
+stored snapshot, so later library edits do not alter an earlier version's health.
+
+The response contains `setId`, `version`, nullable integer `score` (0–100), nullable `grade`,
+`weights: { harmonic: 35, energy: 30, bpm: 20, diversity: 15 }`, `subScores`, `transitions`
+and coverage `warnings`. Sub-scores appear in harmonic, energy, bpm, diversity order, each
+with `name`, nullable integer `score`, original `weight` and human-readable `explanation`.
+This is a **planning score from metadata, not audio analysis**; coverage notes must accompany it.
+
+Tracks are evaluated in snapshot `position` order. Each sub-score is rounded to an integer
+(midpoints to even), then the overall score is rounded the same way from
+`sum(available score * weight) / sum(available weights)`. An unavailable sub-score has
+`score: null` and an explanation of the missing input; its weight is redistributed
+proportionally. An empty set has no available scores, so overall and grade are null.
+A single track has no harmonic or BPM score, but energy and diversity remain available.
+
+| Sub-score | Formula before rounding |
+| --- | --- |
+| harmonic | 100 × mean graded Camelot score above, over transitions with two valid keys |
+| energy | 100 × mean `1 - abs(energy - target) / 9`, over tracks with energy 1–10; target uses the engine's unchanged energy curve at `clamp(elapsedBefore / requirements.durationSeconds, 0, 1)` |
+| bpm | 100 × mean `max(0, 1 - abs(toBpm - fromBpm) / 16)`, over transitions with two valid BPMs (20–300) |
+| diversity | `clamp(100 * distinctArtists / trackCount - 10 * adjacentSameArtistPairs, 0, 100)`; artists are trimmed and compared in invariant lowercase; collaborations are not split |
+
+Energy progress includes the durations of all earlier tracks, including those with unknown
+energy. Grade is `excellent` for score >= 85, `good` >= 70, `fair` >= 55, otherwise `needsWork`.
+Artist repetition explanations use the first spelling of the most repeated artist; ties and
+largest-gap ties use the earliest occurrence in position order.
+
+Each transition describes the later track's `position`, `fromTrackId`, `toTrackId`, nullable
+`fromKey`/`toKey`, nullable `harmonic` (0–1), the shared `keyReason`, signed nullable `bpmDelta`
+(to minus from), nullable `bpm` factor, signed nullable `energyDelta`, and `transition` (the
+later track's **stored compatibility**, which is not recomputed). `flags` is an ordered subset
+of `keyClash` (valid harmonic < 0.45), `bpmJump` (absolute delta > 6), `energyDrop` (delta <= −3),
+`unknownMetadata` (missing/invalid key, BPM or energy on either side). Unknown keys produce
+null harmonic and the shared limited/unknown reason, without a `keyClash` flag.
+Warnings report excluded track counts and the usable transition or track coverage.
+Capabilities advertise `setHealth`.
+
 ## Authentication, caching and transport
 
 Use an OIDC provider with client-appropriate authorization code + PKCE flows when the frontend is built. Web and native clients must request the same backend audience. Native tokens belong in secure platform storage. No secrets belong in client bundles. Authentication does not yet include an app-hosted account system.

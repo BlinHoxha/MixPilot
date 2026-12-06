@@ -27,6 +27,11 @@ public sealed class SetsController(ISetService sets) : ControllerBase
     [ProducesResponseType<CommonResult<SetResponse>>(200)]
     public async Task<ActionResult<CommonResult<SetResponse>>> Get(Guid id, CancellationToken ct) =>
         CommonResult<SetResponse>.Success(await sets.Get(id, null, ct));
+    [HttpGet("{id:guid}/health")]
+    [ProducesResponseType<CommonResult<SetHealthResponse>>(200)]
+    public async Task<ActionResult<CommonResult<SetHealthResponse>>> Health(Guid id,
+        CancellationToken ct, [FromQuery, Range(1, int.MaxValue)] int? version = null) =>
+        CommonResult<SetHealthResponse>.Success(await sets.Health(id, version, ct));
     [HttpGet("{id:guid}/export")]
     [ProducesResponseType<CommonResult<SetExportResponse>>(200)]
     public async Task<ActionResult<CommonResult<SetExportResponse>>> Export(Guid id,

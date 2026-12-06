@@ -179,7 +179,7 @@ public sealed class DjEngine
     public static double Compatibility(TrackSnapshot? from, TrackSnapshot to)
     {
         if (from is null) return 1;
-        double bpm = from.Bpm is null || to.Bpm is null ? 0 : Math.Max(0, 1 - (double)Math.Abs(from.Bpm.Value - to.Bpm.Value) / 16);
+        double bpm = from.Bpm is null || to.Bpm is null ? 0 : BpmScore(from.Bpm.Value, to.Bpm.Value);
         double energy = from.Energy is null || to.Energy is null ? 0 : 1 - Math.Abs(from.Energy.Value - to.Energy.Value) / 9.0;
         double genre = string.Equals(from.Genre, to.Genre, StringComparison.OrdinalIgnoreCase) ? 1 : 0;
         return 0.4 * bpm + 0.3 * HarmonicScore(from.MusicalKey, to.MusicalKey) + 0.2 * energy + 0.1 * genre;
@@ -202,14 +202,16 @@ public sealed class DjEngine
         return 0.15;
     }
 
-    private static string KeyReason(double score) => score switch
+    internal static double BpmScore(decimal from, decimal to) => Math.Max(0, 1 - (double)Math.Abs(to - from) / 16);
+
+    internal static string KeyReason(double score) => score switch
     {
         >= 0.8 => "Compatible Camelot keys.",
         >= 0.45 => "Workable Camelot key change.",
         _ => "Key compatibility is limited or unknown."
     };
 
-    private static bool TryKey(string? key, out int number, out char mode)
+    internal static bool TryKey(string? key, out int number, out char mode)
     {
         number = 0; mode = ' ';
         if (key is null || key.Length is < 2 or > 3) return false;
@@ -217,7 +219,7 @@ public sealed class DjEngine
         return mode is 'A' or 'B' && int.TryParse(key[..^1], out number) && number is >= 1 and <= 12;
     }
 
-    private static double TargetEnergy(EnergyCurve curve, double progress) => curve switch
+    internal static double TargetEnergy(EnergyCurve curve, double progress) => curve switch
     {
         EnergyCurve.WarmUp => 2 + 3 * progress,
         EnergyCurve.HighEnergy => 8.5,
