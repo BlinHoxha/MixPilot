@@ -246,6 +246,16 @@ the same neighbours and energy target, with duration fit 1. This baseline remain
 cannot be scored (missing BPM, invalid/missing energy or non-positive duration); candidate ranking
 is unchanged.
 
+Both `items` and `current` include nullable integer `healthScore` and `healthDelta`.
+`healthScore` predicts the latest version's overall set health with that candidate at the
+requested position; `healthDelta` subtracts the stored latest version's health score and is
+null if either score is unavailable. `current.healthScore` equals that stored baseline and
+`current.healthDelta` is 0 when it has a score. These fields do not affect ranking or `score`.
+Prediction uses the version's stored snapshots for the other tracks, retaining positions and
+locks, and recomputes compatibility into the replacement and its next neighbour (rounded to
+three decimals). Nothing is saved. Applying a suggestion re-reads all library metadata as
+usual, so the predicted health matches the result when that metadata has not changed.
+
 Camelot scoring uses circular number distance in mix order (earlier track to later track):
 same key 1; same-letter neighbours or same-number relative keys 0.85; opposite-letter
 neighbours 0.65; same-letter distance 2 (energy boost) 0.55; same-letter upward +7
@@ -267,7 +277,7 @@ returns 404 `not_found`. This read changes no revision, version or approval. It 
 stored snapshot, so later library edits do not alter an earlier version's health.
 
 The response contains `setId`, `version`, nullable integer `score` (0–100), nullable `grade`,
-`weights: { harmonic: 35, energy: 30, bpm: 20, diversity: 15 }`, `subScores`, `transitions`
+`weights: { harmonic: 35, energy: 30, bpm: 20, diversity: 15 }`, `subScores`, `transitions`, `tracks`
 and coverage `warnings`. Sub-scores appear in harmonic, energy, bpm, diversity order, each
 with `name`, nullable integer `score`, original `weight` and human-readable `explanation`.
 This is a **planning score from metadata, not audio analysis**; coverage notes must accompany it.
@@ -287,7 +297,12 @@ A single track has no harmonic or BPM score, but energy and diversity remain ava
 | diversity | `clamp(100 * distinctArtists / trackCount - 10 * adjacentSameArtistPairs, 0, 100)`; artists are trimmed and compared in invariant lowercase; collaborations are not split |
 
 Energy progress includes the durations of all earlier tracks, including those with unknown
-energy. Grade is `excellent` for score >= 85, `good` >= 70, `fair` >= 55, otherwise `needsWork`.
+energy. `tracks` contains one entry per snapshot in position order: `position`, `trackId`,
+`energy` (null for unknown or values outside 1–10), and `targetEnergy` rounded to two decimals
+(midpoints to even). Targets come from the same progress and curve calculation used by the
+energy sub-score, which retains full precision. Energy explanation labels match the builder:
+"Progressive build", "Wave", "Peak & cooldown", "High energy", and "Warm-up".
+Grade is `excellent` for score >= 85, `good` >= 70, `fair` >= 55, otherwise `needsWork`.
 Artist repetition explanations use the first spelling of the most repeated artist; ties and
 largest-gap ties use the earliest occurrence in position order.
 

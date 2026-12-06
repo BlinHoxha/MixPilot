@@ -75,7 +75,11 @@ public sealed record SetEligibilityResponse(int LibraryCount, IReadOnlyList<SetE
 public sealed record SetEligibilityStep(string Filter, string Description, int RemainingCount);
 public sealed record SetAlternativeResponse(Guid TrackId, string Artist, string Title, string Version,
     int DurationSeconds, decimal? Bpm, string? MusicalKey, int? Energy, string? Genre,
-    double Score, double Transition, double EnergyFit, double DurationFit, IReadOnlyList<string> Reasons);
+    double Score, double Transition, double EnergyFit, double DurationFit, IReadOnlyList<string> Reasons)
+{
+    public int? HealthScore { get; init; }
+    public int? HealthDelta { get; init; }
+}
 
 public sealed record SetVersionResponse(int Version, DateTimeOffset CreatedAt)
 {

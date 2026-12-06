@@ -52,7 +52,7 @@ public sealed class SetService(ISetRepository repository, ITrackRepository track
             health.SubScores.Select(s => new SetHealthSubScoreResponse(s.Name, s.Score, s.Weight, s.Explanation)).ToArray(),
             health.Transitions.Select(t => new SetHealthTransitionResponse(t.Position, t.FromTrackId, t.ToTrackId,
                 t.FromKey, t.ToKey, t.Harmonic, t.KeyReason, t.BpmDelta, t.Bpm, t.EnergyDelta, t.Transition, t.Flags)).ToArray(),
-            health.Warnings);
+            health.Warnings, health.Tracks.Select(t => new SetHealthTrackResponse(t.Position, t.TrackId, t.Energy, t.TargetEnergy)).ToArray());
     }
 
     public async Task<SetExportResponse> Export(Guid id, SetExportFormat format, int? version, CancellationToken ct)
@@ -72,11 +72,14 @@ public sealed class SetService(ISetRepository repository, ITrackRepository track
         var plan = Read(version);
         var ranked = engine.RankAlternatives(plan, position,
             (await TrackCatalog.Load(trackRepository, ct)).Select(t => t.Snapshot()), Clock.GetUtcNow(), limit, out var current);
-        static SetAlternativeResponse Map(RankedAlternative c) => new(c.Track.Id, c.Track.Artist, c.Track.Title,
+        var baseline = SetHealth.Evaluate(plan);
+        static SetAlternativeResponse Map(RankedAlternative c, HealthPrediction prediction) => new(c.Track.Id, c.Track.Artist, c.Track.Title,
             c.Track.Version, c.Track.DurationSeconds, c.Track.Bpm, c.Track.MusicalKey, c.Track.Energy,
-            c.Track.Genre, c.Score, c.Transition, c.EnergyFit, c.DurationFit, c.Reasons);
-        return new(set.Id, version.Number, position, plan.Tracks.Single(t => t.Position == position).Track.Id, ranked.Select(Map).ToArray())
-        { Current = current is null ? null : Map(current) };
+            c.Track.Genre, c.Score, c.Transition, c.EnergyFit, c.DurationFit, c.Reasons)
+        { HealthScore = prediction.Score, HealthDelta = prediction.Delta };
+        return new(set.Id, version.Number, position, plan.Tracks.Single(t => t.Position == position).Track.Id,
+            ranked.Select(c => Map(c, SetHealth.PredictReplacement(plan, position, c.Track).CompareTo(baseline))).ToArray())
+        { Current = current is null ? null : Map(current, baseline.CompareTo(baseline)) };
     }
 
     public async Task<PageResponse<SetSummaryResponse>> Search(PageQuery query, CancellationToken ct)

@@ -45,6 +45,9 @@ public sealed class SetHealthApiTests
         Assert.Equal(new SetHealthWeightsResponse(35, 30, 20, 15), initial.Weights);
         Assert.Equal(new[] { "harmonic", "energy", "bpm", "diversity" }, initial.SubScores.Select(s => s.Name));
         Assert.Equal(2, initial.Transitions.Count);
+        Assert.Equal(created.Tracks.Select(t => t.TrackId), initial.Tracks.Select(t => t.TrackId));
+        Assert.Equal(created.Tracks.Select(t => t.Position), initial.Tracks.Select(t => t.Position));
+        Assert.Equal(created.Tracks.Select(t => t.Energy), initial.Tracks.Select(t => t.Energy));
         var edited = await Data<SetResponse>(await client.PutAsJsonAsync($"{root}/tracks", new EditSetRequest
         { ExpectedRevision = created.Revision, OrderedTrackIds = created.Tracks.Select(t => t.TrackId).Reverse().ToArray() }, Json));
         var before = await Data<SetResponse>(await client.GetAsync(root));
@@ -103,7 +106,7 @@ public sealed class SetHealthApiTests
             operation["responses"]!["200"]!["content"]!["application/json"]!["schema"]!["$ref"]!.GetValue<string>());
         var schemas = schema["components"]!["schemas"]!;
         var props = schemas["SetHealthResponse"]!["properties"]!.AsObject();
-        Assert.Equal(new[] { "grade", "score", "setId", "subScores", "transitions", "version", "warnings", "weights" }, props.Select(p => p.Key).OrderBy(k => k));
+        Assert.Equal(new[] { "grade", "score", "setId", "subScores", "tracks", "transitions", "version", "warnings", "weights" }, props.Select(p => p.Key).OrderBy(k => k));
         Assert.True(props["score"]!["nullable"]!.GetValue<bool>());
         Assert.True(props["grade"]!["nullable"]!.GetValue<bool>());
         Assert.Equal(new[] { "bpm", "diversity", "energy", "harmonic" },
@@ -112,5 +115,15 @@ public sealed class SetHealthApiTests
         Assert.Equal(12, transition.Count);
         foreach (var field in new[] { "fromKey", "toKey", "harmonic", "bpmDelta", "bpm", "energyDelta" })
             Assert.True(transition[field]!["nullable"]!.GetValue<bool>(), field);
+        var track = schemas["SetHealthTrackResponse"]!["properties"]!.AsObject();
+        Assert.Equal(new[] { "energy", "position", "targetEnergy", "trackId" }, track.Select(p => p.Key).OrderBy(k => k));
+        Assert.True(track["energy"]!["nullable"]!.GetValue<bool>());
+        Assert.Equal("#/components/schemas/SetHealthTrackResponse", props["tracks"]!["items"]!["$ref"]!.GetValue<string>());
+        var alternative = schemas["SetAlternativeResponse"]!["properties"]!.AsObject();
+        foreach (var field in new[] { "healthScore", "healthDelta" })
+        {
+            Assert.Equal("integer", alternative[field]!["type"]!.GetValue<string>());
+            Assert.True(alternative[field]!["nullable"]!.GetValue<bool>());
+        }
     }
 }

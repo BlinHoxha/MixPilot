@@ -15,9 +15,10 @@ public sealed class SetAlternativesApiTests(ApiFactory factory) : IClassFixture<
     private HttpClient Client() => factory.Client(Guid.NewGuid().ToString());
     private static async Task<T> Data<T>(HttpResponseMessage response)
     {
-        Assert.True(response.IsSuccessStatusCode, $"{response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.True(response.IsSuccessStatusCode, $"{response.StatusCode}: {body}");
         Assert.Equal("application/json", response.Content.Headers.ContentType!.MediaType);
-        return (await response.Content.ReadFromJsonAsync<CommonResult<T>>(Json))!.Data!;
+        return JsonSerializer.Deserialize<CommonResult<T>>(body, Json)!.Data!;
     }
 
     private static async Task<(SetResponse Set, TrackResponse[] Tracks)> CreateSet(HttpClient client, int count = 16)
@@ -182,5 +183,76 @@ public sealed class SetAlternativesApiTests(ApiFactory factory) : IClassFixture<
             DurationSeconds = unused.DurationSeconds, Bpm = 180, Energy = 5, Genre = "House"
         }));
         Assert.Empty((await Data<SetAlternativesResponse>(await client.GetAsync(url))).Items);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public async Task Predicted_health_matches_applying_the_first_suggestion_with_the_same_locks(int position)
+    {
+        using var client = Client();
+        var tracks = new List<TrackResponse>();
+        var metadata = new[]
+        {
+            (Artist: "Alpha", Duration: 300, Bpm: 120, Key: "8A", Energy: 3),
+            (Artist: "Alpha", Duration: 300, Bpm: 124, Key: "9A", Energy: 5),
+            (Artist: "Beta", Duration: 300, Bpm: 140, Key: "11A", Energy: 7),
+            (Artist: "Gamma", Duration: 150, Bpm: 128, Key: "10A", Energy: 6),
+            (Artist: "Delta", Duration: 250, Bpm: 126, Key: "9B", Energy: 8)
+        };
+        for (int i = 0; i < metadata.Length; i++)
+        {
+            var m = metadata[i];
+            tracks.Add(await Data<TrackResponse>(await client.PostAsJsonAsync("/api/v1/tracks", new CreateTrackRequest
+            {
+                Artist = m.Artist, Title = $"What-if {i}", DurationSeconds = m.Duration, Bpm = m.Bpm,
+                MusicalKey = m.Key, Energy = m.Energy, AuthorizationConfirmed = true
+            }, Json)));
+        }
+        var generated = await Data<SetResponse>(await client.PostAsJsonAsync("/api/v1/sets/generate", new GenerateSetRequest
+        { Name = "What-if round trip", Requirements = new() { DurationSeconds = 900, MinBpm = 20, MaxBpm = 300 } }, Json));
+        var root = $"/api/v1/sets/{generated.Id}";
+        var ids = tracks.Take(3).Select(t => t.Id).ToArray();
+        var locks = ids.Where((_, index) => index != position - 1).ToArray();
+        var saved = await Data<SetResponse>(await client.PutAsJsonAsync($"{root}/tracks", new EditSetRequest
+        { ExpectedRevision = generated.Revision, OrderedTrackIds = ids, LockedTrackIds = locks }, Json));
+        var before = await Data<SetResponse>(await client.GetAsync(root));
+        var baseline = await Data<SetHealthResponse>(await client.GetAsync($"{root}/health"));
+        var suggestions = await Data<SetAlternativesResponse>(await client.GetAsync($"{root}/positions/{position}/alternatives"));
+        Assert.Equal(saved.Version, suggestions.Version);
+        Assert.NotNull(suggestions.Current);
+        Assert.NotNull(baseline.Score);
+        Assert.Equal(baseline.Score, suggestions.Current.HealthScore);
+        Assert.Equal(0, suggestions.Current.HealthDelta);
+        Assert.All(suggestions.Items, item =>
+        {
+            Assert.NotNull(item.HealthScore);
+            Assert.Equal(item.HealthScore - baseline.Score, item.HealthDelta);
+        });
+        var unchanged = await Data<SetResponse>(await client.GetAsync(root));
+        Assert.Equal(JsonSerializer.Serialize(before, Json), JsonSerializer.Serialize(unchanged, Json));
+        var candidate = suggestions.Items.First();
+        ids[position - 1] = candidate.TrackId;
+        var edited = await Data<SetResponse>(await client.PutAsJsonAsync($"{root}/tracks", new EditSetRequest
+        { ExpectedRevision = saved.Revision, OrderedTrackIds = ids, LockedTrackIds = locks }, Json));
+        var health = await Data<SetHealthResponse>(await client.GetAsync($"{root}/health"));
+        Assert.Equal(candidate.HealthScore, health.Score);
+        Assert.Equal(candidate.HealthDelta, health.Score - baseline.Score);
+        Assert.Equal(locks.OrderBy(id => id), edited.Tracks.Where(t => t.IsLocked).Select(t => t.TrackId).OrderBy(id => id));
+        Assert.Equal(ids, health.Tracks.Select(t => t.TrackId));
+        var earlier = await Data<SetHealthResponse>(await client.GetAsync($"{root}/health?version={saved.Version}"));
+        Assert.Equal(JsonSerializer.Serialize(baseline, Json), JsonSerializer.Serialize(earlier, Json));
+
+        // Changing a different library track must not refresh that track's snapshot in a prediction.
+        var predictionBefore = await Data<SetAlternativesResponse>(await client.GetAsync($"{root}/positions/{position}/alternatives"));
+        var neighbour = tracks.First(t => locks.Contains(t.Id));
+        await Data<TrackResponse>(await client.PutAsJsonAsync($"/api/v1/tracks/{neighbour.Id}", new UpdateTrackRequest
+        {
+            ExpectedRevision = neighbour.Revision, Artist = "Changed in library", Title = neighbour.Title,
+            DurationSeconds = 600, Bpm = 180, MusicalKey = "2B", Energy = 10
+        }, Json));
+        var predictionAfter = await Data<SetAlternativesResponse>(await client.GetAsync($"{root}/positions/{position}/alternatives"));
+        Assert.Equal(JsonSerializer.Serialize(predictionBefore, Json), JsonSerializer.Serialize(predictionAfter, Json));
     }
 }

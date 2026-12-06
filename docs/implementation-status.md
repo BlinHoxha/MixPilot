@@ -26,10 +26,10 @@ This increment is a functioning **backend foundation and personal-library planni
 | FR-033 results | Ordered snapshots, source/availability/rights, BPM/key/energy and concise reasons; computed 0–100 set health with weighted harmonic, energy, BPM and artist diversity scores, grades and per-transition flags |
 | FR-034 missing tracks | Deferred until external references are enabled |
 | FR-035 lock | Locked positions preserved during regeneration; unavailable locks fail explicitly |
-| FR-036 replace | Manual eligible replacement and ranked alternative suggestions for the latest version, including the current track's score and reasons as a comparison baseline; taste/recency signals later |
+| FR-036 replace | Manual eligible replacement and ranked alternative suggestions for the latest version, including the current track's score/reasons baseline and predicted overall health with its delta; predictions retain the other tracks' saved snapshots; taste/recency signals later |
 | FR-037 conversational editing | Deferred |
 | FR-038 versions | Immutable recoverable versions after edits/regeneration |
-| FR-039 explanation | Deterministic reasons and snapshot health breakdown with coverage warnings (metadata planning score, not audio analysis), plus Framework grounded-answer service with citations; local extractive provider by default in Development, configurable Azure provider not live-tested |
+| FR-039 explanation | Deterministic reasons and snapshot health breakdown with per-track energy/curve targets and coverage warnings (metadata planning score, not audio analysis), plus Framework grounded-answer service with citations; local extractive provider by default in Development, configurable Azure provider not live-tested |
 | FR-040–048 advanced intelligence/discovery/acquisition | Deferred |
 | FR-049 DJ software export | Owner-scoped M3U8 and Rekordbox XML playlist export from saved snapshots; approved version by default, otherwise latest; missing file locations reported/skipped; frontend download, Serato/Traktor, cue points and audio export deferred |
 | FR-050–051 modes | Planning works; Mixable filtering exists but initial registrations have no audio grants |

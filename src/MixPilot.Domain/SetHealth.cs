@@ -1,15 +1,35 @@
 namespace MixPilot.Domain;
 
 public sealed record HealthSubScore(string Name, int? Score, int Weight, string Explanation);
+public sealed record HealthTrack(int Position, Guid TrackId, int? Energy, double TargetEnergy);
+public sealed record HealthPrediction(int? Score, int? Delta);
 public sealed record HealthTransition(int Position, Guid FromTrackId, Guid ToTrackId, string? FromKey,
     string? ToKey, double? Harmonic, string KeyReason, decimal? BpmDelta, double? Bpm,
     int? EnergyDelta, double Transition, IReadOnlyList<string> Flags);
 
 /// <summary>A planning score from snapshot metadata, not audio analysis.</summary>
 public sealed record SetHealth(int? Score, string? Grade, IReadOnlyList<HealthSubScore> SubScores,
-    IReadOnlyList<HealthTransition> Transitions, IReadOnlyList<string> Warnings)
+    IReadOnlyList<HealthTransition> Transitions, IReadOnlyList<string> Warnings, IReadOnlyList<HealthTrack> Tracks)
 {
     public const int HarmonicWeight = 35, EnergyWeight = 30, BpmWeight = 20, DiversityWeight = 15;
+
+    public HealthPrediction CompareTo(SetHealth baseline) => new(Score, Score - baseline.Score);
+
+    public static SetHealth PredictReplacement(SetPlan plan, int position, TrackSnapshot candidate)
+    {
+        var tracks = plan.Tracks.OrderBy(t => t.Position).ToArray();
+        int index = Array.FindIndex(tracks, t => t.Position == position);
+        if (index < 0) throw new RuleViolation("not_found", "The position was not found.", 404);
+        tracks[index] = tracks[index] with
+        {
+            Track = candidate,
+            Compatibility = Math.Round(DjEngine.Compatibility(index == 0 ? null : tracks[index - 1].Track, candidate), 3)
+        };
+        if (index + 1 < tracks.Length)
+            tracks[index + 1] = tracks[index + 1] with
+            { Compatibility = Math.Round(DjEngine.Compatibility(candidate, tracks[index + 1].Track), 3) };
+        return Evaluate(plan with { Tracks = tracks });
+    }
 
     public static SetHealth Evaluate(SetPlan plan)
     {
@@ -41,12 +61,15 @@ public sealed record SetHealth(int? Score, string? Grade, IReadOnlyList<HealthSu
             (unknown > 0 ? $"; {unknown} with unknown key" : ""));
 
         var energyFits = new List<double>();
+        var healthTracks = new List<HealthTrack>();
         double elapsed = 0, largestGap = -1, gapTarget = 0;
         PlannedTrack? gapTrack = null;
         foreach (var track in ordered)
         {
             double progress = Math.Clamp(elapsed / plan.Requirements.DurationSeconds, 0, 1);
             double target = DjEngine.TargetEnergy(plan.Requirements.EnergyCurve, progress);
+            healthTracks.Add(new(track.Position, track.Track.Id, ValidEnergy(track.Track) ? track.Track.Energy : null,
+                Math.Round(target, 2)));
             if (ValidEnergy(track.Track))
             {
                 double gap = Math.Abs(track.Track.Energy!.Value - target);
@@ -57,8 +80,8 @@ public sealed record SetHealth(int? Score, string? Grade, IReadOnlyList<HealthSu
         }
         string curve = plan.Requirements.EnergyCurve switch
         {
-            EnergyCurve.WarmUp => "Warm up", EnergyCurve.HighEnergy => "High energy",
-            EnergyCurve.PeakAndCooldown => "Peak and cooldown", EnergyCurve.Wave => "Wave", _ => "Gradual build"
+            EnergyCurve.WarmUp => "Warm-up", EnergyCurve.HighEnergy => "High energy",
+            EnergyCurve.PeakAndCooldown => "Peak & cooldown", EnergyCurve.Wave => "Wave", _ => "Progressive build"
         };
         var energyScore = new HealthSubScore("energy", Percent(energyFits), EnergyWeight,
             gapTrack is null ? "No tracks with energy 1-10." : FormattableString.Invariant(
@@ -93,7 +116,7 @@ public sealed record SetHealth(int? Score, string? Grade, IReadOnlyList<HealthSu
         if (missingKeys > 0) warnings.Add($"{missingKeys} tracks have no valid key; harmonic score uses {harmonicValues.Length} of {transitions.Count} transitions.");
         if (missingBpm > 0) warnings.Add($"{missingBpm} tracks have no valid BPM; BPM score uses {bpmValues.Length} of {transitions.Count} transitions.");
         if (missingEnergy > 0) warnings.Add($"{missingEnergy} tracks have no valid energy; energy score uses {energyFits.Count} of {ordered.Length} tracks.");
-        return new(overall, grade, scores, transitions, warnings);
+        return new(overall, grade, scores, transitions, warnings, healthTracks);
     }
 
     private static bool ValidKey(TrackSnapshot t) => DjEngine.TryKey(t.MusicalKey, out _, out _);

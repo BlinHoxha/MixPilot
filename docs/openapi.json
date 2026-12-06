@@ -4864,6 +4864,12 @@
             "items": {
               "type": "string"
             }
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SetHealthTrackResponse"
+            }
           }
         },
         "additionalProperties": false
@@ -4901,6 +4907,29 @@
           },
           "explanation": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SetHealthTrackResponse": {
+        "type": "object",
+        "properties": {
+          "position": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "trackId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "energy": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "targetEnergy": {
+            "type": "number",
+            "format": "double"
           }
         },
         "additionalProperties": false
@@ -5089,6 +5118,16 @@
             "items": {
               "type": "string"
             }
+          },
+          "healthScore": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "healthDelta": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
           }
         },
         "additionalProperties": false

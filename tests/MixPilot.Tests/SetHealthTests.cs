@@ -26,7 +26,7 @@ public sealed class SetHealthTests
         Assert.Equal(71, result.Score);
         Assert.Equal("good", result.Grade);
         Assert.Equal("1 of 2 transitions compatible, 1 workable, 0 clashes", result.SubScores[0].Explanation);
-        Assert.Equal("Follows Gradual build; largest gap at position 1 (energy 3, target 3)", result.SubScores[1].Explanation);
+        Assert.Equal("Follows Progressive build; largest gap at position 1 (energy 3, target 3)", result.SubScores[1].Explanation);
         Assert.Equal("Largest jump 16 BPM (position 3)", result.SubScores[2].Explanation);
         Assert.Equal("2 artists across 3 tracks;  Alpha  appears 2 times; 1 back-to-back repeats", result.SubScores[3].Explanation);
         Assert.Empty(result.Warnings);
@@ -191,5 +191,100 @@ public sealed class SetHealthTests
             Assert.Equal("Largest jump 8.25 BPM (position 2)", result.SubScores[2].Explanation);
         }
         finally { CultureInfo.CurrentCulture = original; }
+    }
+
+    [Theory]
+    [InlineData(EnergyCurve.GradualBuild, "Progressive build", 3, 4.5, 7.5, 9, 96)]
+    [InlineData(EnergyCurve.WarmUp, "Warm-up", 2, 2.75, 4.25, 5, 78)]
+    [InlineData(EnergyCurve.HighEnergy, "High energy", 8.5, 8.5, 8.5, 8.5, 61)]
+    [InlineData(EnergyCurve.Wave, "Wave", 3, 8, 8, 3, 85)]
+    [InlineData(EnergyCurve.PeakAndCooldown, "Peak & cooldown", 3, 5.14, 8.17, 4, 95)]
+    public void Track_targets_and_curve_labels_match_the_energy_score(EnergyCurve curve, string label,
+        double first, double second, double third, double fourth, int score)
+    {
+        // Elapsed-before / 400 = 0, .25, .75, 1; energies 3,5,7,unknown.
+        // Targets: gradual 3+6p; warm-up 2+3p; high 8.5; wave 5.5+2.5sin(4πp-π/2).
+        // Peak: 3+6p/.7 before .7, then 9-5(p-.7)/.3 => 3,36/7,49/6,4.
+        // Energy total gaps = 1,6,10.5,4,55/42 respectively; score=round(100*(1-gap/27)).
+        var plan = Plan(Track(1) with { DurationSeconds = 100 },
+            Track(2, energy: 5) with { DurationSeconds = 200 },
+            Track(3, energy: 7) with { DurationSeconds = 100 }, Track(4, energy: null));
+        plan = plan with { Requirements = plan.Requirements with { DurationSeconds = 400, EnergyCurve = curve } };
+        var result = SetHealth.Evaluate(plan with { Tracks = plan.Tracks.Reverse().ToArray() });
+        Assert.Equal(new[] { first, second, third, fourth }, result.Tracks.Select(t => t.TargetEnergy));
+        Assert.Equal(new[] { 1, 2, 3, 4 }, result.Tracks.Select(t => t.Position));
+        Assert.Equal(plan.Tracks.Select(t => t.Track.Id), result.Tracks.Select(t => t.TrackId));
+        Assert.Equal(new int?[] { 3, 5, 7, null }, result.Tracks.Select(t => t.Energy));
+        Assert.Equal(score, result.SubScores[1].Score);
+        Assert.StartsWith($"Follows {label};", result.SubScores[1].Explanation);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0)]
+    [InlineData(11)]
+    public void Invalid_energy_is_null_in_track_details(int? energy)
+    {
+        var result = SetHealth.Evaluate(Plan(Track(1, energy: energy)));
+        Assert.Null(Assert.Single(result.Tracks).Energy);
+        Assert.Equal(3, result.Tracks[0].TargetEnergy);
+    }
+
+    [Fact]
+    public void Replacement_health_is_hand_computed_and_keeps_the_saved_plan_unchanged()
+    {
+        var plan = Plan(Track(1, "8A", 120, 3, "Alpha"), Track(2, "9A", 124, 5, "alpha"),
+            Track(3, "11A", 140, 7, "Beta"));
+        var candidate = Track(4, "10A", 128, 6, "Gamma") with { DurationSeconds = 150 };
+        var original = plan.Tracks.ToArray();
+        var baseline = SetHealth.Evaluate(plan);
+        var prediction = SetHealth.PredictReplacement(plan with { Tracks = plan.Tracks.Reverse().ToArray() }, 2, candidate);
+        // Harmonic (.55+.85)/2=70; targets 3,5,6: gap 0+1+1 => energy 93.
+        // BPM (.5+.25)/2 => 38; diversity 100. Overall 75, up from 71.
+        Assert.Equal(new int?[] { 70, 93, 38, 100 }, prediction.SubScores.Select(s => s.Score));
+        Assert.Equal(new HealthPrediction(75, 4), prediction.CompareTo(baseline));
+        Assert.Equal(new[] { 3.0, 5.0, 6.0 }, prediction.Tracks.Select(t => t.TargetEnergy));
+        Assert.Equal(candidate.Id, prediction.Tracks[1].TrackId);
+        Assert.Equal(new[] { 0.598, 0.633 }, prediction.Transitions.Select(t => t.Transition));
+        Assert.Equal(original, plan.Tracks);
+        Assert.All(plan.Tracks, t => Assert.Equal(0.321, t.Compatibility));
+    }
+
+    [Fact]
+    public void Health_delta_is_null_if_either_score_is_unavailable()
+    {
+        var unavailable = SetHealth.Evaluate(Plan());
+        var available = SetHealth.Evaluate(Plan(Track(1)));
+        Assert.Equal(new HealthPrediction(null, null), unavailable.CompareTo(available));
+        Assert.Equal(new HealthPrediction(100, null), available.CompareTo(unavailable));
+        Assert.Equal(new HealthPrediction(null, null), unavailable.CompareTo(unavailable));
+        Assert.Equal(new HealthPrediction(100, 0), available.CompareTo(available));
+        Assert.Empty(unavailable.Tracks);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(4)]
+    public void Prediction_recomputes_only_the_two_affected_compatibilities(int position)
+    {
+        var plan = Plan(Track(1), Track(2), Track(3), Track(4));
+        var prediction = SetHealth.PredictReplacement(plan, position, Track(5, "10A", 128, 7));
+        // Each affected edge: .4*.5 + .3*.55 + .2*(5/9) + .1 = .576111... => .576.
+        Assert.All(prediction.Transitions, t =>
+            Assert.Equal(t.Position == position || t.Position == position + 1 ? 0.576 : 0.321, t.Transition));
+        Assert.Equal(plan.Tracks.Where(t => t.Position != position).Select(t => (t.Position, t.Track.Id, t.Track.Energy)),
+            prediction.Tracks.Where(t => t.Position != position).Select(t => (t.Position, t.TrackId, t.Energy)));
+    }
+
+    [Fact]
+    public void Single_track_prediction_has_no_transitions_and_can_reduce_health()
+    {
+        var plan = Plan(Track(1));
+        var prediction = SetHealth.PredictReplacement(plan, 1, Track(2, energy: 9));
+        // Energy 100*(1-6/9) => 33; diversity 100 => round((33*30+100*15)/45)=55.
+        Assert.Equal(new HealthPrediction(55, -45), prediction.CompareTo(SetHealth.Evaluate(plan)));
+        Assert.Empty(prediction.Transitions);
+        Assert.Equal(Track(2).Id, Assert.Single(prediction.Tracks).TrackId);
     }
 }
