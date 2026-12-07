@@ -78,7 +78,7 @@ public sealed class DjEngine
                 int reserved = locked.Where(p => p.Key > position).Sum(p =>
                     eligible.Single(t => t.Id == p.Value.Track.Id).DurationSeconds);
                 double progress = Math.Clamp(elapsed / (double)requirements.DurationSeconds, 0, 1);
-                double targetEnergy = TargetEnergy(requirements.EnergyCurve, progress);
+                double targetEnergy = TargetEnergy(requirements, progress);
                 chosen = eligible.Where(t => !used.Contains(t.Id) &&
                         (position != 1 || t.Id != options?.ForbiddenOpeningTrackId) &&
                         !locked.Values.Any(l => l.Track.Id == t.Id) && elapsed + reserved + t.DurationSeconds <= budget)
@@ -170,7 +170,7 @@ public sealed class DjEngine
         int totalDuration = plan.DurationSeconds;
         double progress = Math.Clamp(ordered.Where(t => t.Position < position).Sum(t => t.Track.DurationSeconds)
             / (double)requirements.DurationSeconds, 0, 1);
-        double target = TargetEnergy(requirements.EnergyCurve, progress);
+        double target = TargetEnergy(requirements, progress);
 
         (TrackSnapshot Track, double Score, double Transition, double EnergyFit, double DurationFit) Score(TrackSnapshot c)
         {
@@ -293,6 +293,22 @@ public sealed class DjEngine
         if (key is null || key.Length is < 2 or > 3) return false;
         mode = char.ToUpperInvariant(key[^1]);
         return mode is 'A' or 'B' && int.TryParse(key[..^1], out number) && number is >= 1 and <= 12;
+    }
+
+    public static double TargetEnergy(SetRequirements requirements, double progress)
+    {
+        progress = Math.Clamp(progress, 0, 1);
+        if (requirements.EnergyTargets is not { } points)
+            return TargetEnergy(requirements.EnergyCurve, progress);
+        if (progress <= points[0].At) return points[0].Energy;
+        for (int i = 1; i < points.Length; i++)
+        {
+            if (progress > points[i].At) continue;
+            var left = points[i - 1];
+            var right = points[i];
+            return left.Energy + (right.Energy - left.Energy) * (progress - left.At) / (right.At - left.At);
+        }
+        return points[^1].Energy;
     }
 
     internal static double TargetEnergy(EnergyCurve curve, double progress) => curve switch

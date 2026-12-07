@@ -24,6 +24,7 @@ Pagination is one-based: `pageNumber=1&pageSize=20` with a maximum size of 100. 
 | Method | Route | Contract |
 | --- | --- | --- |
 | GET | `/api/v1/capabilities` | Available/planned features and limits |
+| GET | `/api/v1/energy-curves/presets` | Five preset energy curves as editable control points |
 | POST | `/api/v1/live/next` | Read-only ranked next tracks from the owner's library |
 | POST | `/api/v1/set-generation-jobs` | Queue durable set generation; returns 202, a job body and `Location` |
 | GET | `/api/v1/jobs` | Owner-scoped newest-first job page |
@@ -66,6 +67,44 @@ only when the prompt mentions `vocal`, `vocals`, `vocalist`, `instrumental`, `in
 `acapella`, `a cappella`, `singing`, `singer`, `lyrics`, `no vocals` or `without vocals` as whole
 words or phrases. Otherwise the field is null and a mapping assumption explains the removal.
 Genre, BPM, duration and energy-curve mapping are unchanged.
+
+## Custom energy curves
+
+Capability `customEnergyCurves` enables optional `energyTargets` on structured set requirements:
+
+```json
+"energyTargets": [{ "at": 0, "energy": 4 }, { "at": 0.5, "energy": 9 }, { "at": 1, "energy": 4 }]
+```
+
+Supply 2–12 points, with strictly increasing `at` values, starting at 0 and ending at 1.
+Energy is 1–10 inclusive; both values accept at most two decimal places and are stored as
+sent. Invalid points, null entries or an empty array return 400 `validation_failed`.
+Omitting the field or sending null uses the existing preset formula. When points are present,
+`energyCurve` retains its existing contract and identifies the preset the journey was based on;
+the points determine the targets. Targets interpolate linearly between points, with elapsed
+progress clamped to 0–1. Generation, alternative ranking and health share this calculation.
+Health's energy explanation reads "Follows custom journey".
+
+The field works in synchronous generation, journey previews, regeneration and structured
+generation jobs. Eligibility validates it but ignores it when filtering tracks. Set responses
+return the saved points. Versions store them in existing plan JSON, and jobs in existing
+requirements JSON; no migration is needed. Older stored plans without the field keep their
+preset behavior. Live next-track recommendations remain independent of set curves.
+
+`GET /api/v1/energy-curves/presets` returns the normal success envelope with an array of
+`{ curve, label, exact, points }`, identical for every authenticated owner:
+
+| curve | label | exact | points `(at, energy)` |
+| --- | --- | --- | --- |
+| `gradualBuild` | Progressive build | true | (0,3), (1,9) |
+| `wave` | Wave | false | 12 samples, with positions and energy rounded to two decimals |
+| `peakAndCooldown` | Peak & cooldown | true | (0,3), (0.7,9), (1,4) |
+| `highEnergy` | High energy | true | (0,8.5), (1,8.5) |
+| `warmUp` | Warm-up | true | (0,2), (1,5) |
+
+Wave positions are `round(i / 11, 2)` for i=0…11; energy is sampled at each published
+position and rounded to two decimals. Editing these points produces a piecewise linear
+approximation, rather than the original sine formula. The other four presets are exact.
 
 ## Alternative set journeys
 
@@ -359,7 +398,7 @@ A single track has no harmonic or BPM score, but energy and diversity remain ava
 | Sub-score | Formula before rounding |
 | --- | --- |
 | harmonic | 100 × mean graded Camelot score above, over transitions with two valid keys |
-| energy | 100 × mean `1 - abs(energy - target) / 9`, over tracks with energy 1–10; target uses the engine's unchanged energy curve at `clamp(elapsedBefore / requirements.durationSeconds, 0, 1)` |
+| energy | 100 × mean `1 - abs(energy - target) / 9`, over tracks with energy 1–10; target uses custom points when supplied, otherwise the unchanged preset formula, at `clamp(elapsedBefore / requirements.durationSeconds, 0, 1)` |
 | bpm | 100 × mean `max(0, 1 - abs(toBpm - fromBpm) / 16)`, over transitions with two valid BPMs (20–300) |
 | diversity | `clamp(100 * distinctArtists / trackCount - 10 * adjacentSameArtistPairs, 0, 100)`; artists are trimmed and compared in invariant lowercase; collaborations are not split |
 
@@ -368,7 +407,7 @@ energy. `tracks` contains one entry per snapshot in position order: `position`, 
 `energy` (null for unknown or values outside 1–10), and `targetEnergy` rounded to two decimals
 (midpoints to even). Targets come from the same progress and curve calculation used by the
 energy sub-score, which retains full precision. Energy explanation labels match the builder:
-"Progressive build", "Wave", "Peak & cooldown", "High energy", and "Warm-up".
+"Progressive build", "Wave", "Peak & cooldown", "High energy", and "Warm-up"; custom points use "custom journey".
 Grade is `excellent` for score >= 85, `good` >= 70, `fair` >= 55, otherwise `needsWork`.
 Artist repetition explanations use the first spelling of the most repeated artist; ties and
 largest-gap ties use the earliest occurrence in position order.

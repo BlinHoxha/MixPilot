@@ -18,13 +18,15 @@ public static class ContractMapping
 
     public static SetRequirements Domain(this SetRequirementsRequest r) => new(r.DurationSeconds,
         r.MinBpm, r.MaxBpm, r.Genre?.Trim(), r.Mood?.Trim(), r.HasVocals, (EnergyCurve)r.EnergyCurve,
-        (SetMode)r.Mode, r.Territory, r.ExcludedTrackIds);
+        (SetMode)r.Mode, r.Territory, r.ExcludedTrackIds)
+        { EnergyTargets = r.EnergyTargets?.Select(p => new EnergyPoint(p.At, p.Energy)).ToArray() };
 
     public static SetRequirementsRequest Response(this SetRequirements r) => new()
     {
         DurationSeconds = r.DurationSeconds, MinBpm = r.MinBpm, MaxBpm = r.MaxBpm,
         Genre = r.Genre, Mood = r.Mood, HasVocals = r.HasVocals,
         EnergyCurve = (EnergyCurveType)r.EnergyCurve, Mode = (PlanningMode)r.Mode,
+        EnergyTargets = r.EnergyTargets?.Select(p => new EnergyPointRequest(p.At, p.Energy)).ToArray(),
         Territory = r.Territory, ExcludedTrackIds = r.ExcludedTrackIds
     };
 

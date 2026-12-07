@@ -649,6 +649,96 @@
         }
       }
     },
+    "/api/v1/energy-curves/presets": {
+      "get": {
+        "tags": [
+          "EnergyCurves"
+        ],
+        "operationId": "EnergyCurves_Presets",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnergyCurvePresetResponseIReadOnlyListCommonResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request validation failed",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permission denied",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision or resource conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Domain constraints not satisfied",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/imports/csv": {
       "post": {
         "tags": [
@@ -4534,6 +4624,47 @@
         },
         "additionalProperties": false
       },
+      "EnergyCurvePresetResponse": {
+        "type": "object",
+        "properties": {
+          "curve": {
+            "$ref": "#/components/schemas/EnergyCurveType"
+          },
+          "label": {
+            "type": "string"
+          },
+          "exact": {
+            "type": "boolean"
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EnergyPointRequest"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "EnergyCurvePresetResponseIReadOnlyListCommonResult": {
+        "type": "object",
+        "properties": {
+          "succeeded": {
+            "type": "boolean"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EnergyCurvePresetResponse"
+            },
+            "nullable": true
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "EnergyCurveType": {
         "enum": [
           "gradualBuild",
@@ -4543,6 +4674,20 @@
           "warmUp"
         ],
         "type": "string"
+      },
+      "EnergyPointRequest": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "number",
+            "format": "double"
+          },
+          "energy": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "additionalProperties": false
       },
       "ExplainSetRequest": {
         "required": [
@@ -5836,6 +5981,13 @@
           },
           "energyCurve": {
             "$ref": "#/components/schemas/EnergyCurveType"
+          },
+          "energyTargets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EnergyPointRequest"
+            },
+            "nullable": true
           },
           "mode": {
             "$ref": "#/components/schemas/PlanningMode"

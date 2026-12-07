@@ -11,7 +11,12 @@ public sealed record SetJourney(string Variant, SetPlan Plan);
 
 public sealed record SetRequirements(int DurationSeconds, decimal MinBpm, decimal MaxBpm,
     string? Genre, string? Mood, bool? HasVocals, EnergyCurve EnergyCurve, SetMode Mode,
-    string Territory, Guid[] ExcludedTrackIds);
+    string Territory, Guid[] ExcludedTrackIds)
+{
+    public EnergyPoint[]? EnergyTargets { get; init; }
+}
+
+public sealed record EnergyPoint(double At, double Energy);
 
 public sealed record PlannedTrack(int Position, TrackSnapshot Track, bool IsLocked,
     double Compatibility, string[] Reasons);

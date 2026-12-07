@@ -67,7 +67,7 @@ public sealed record SetHealth(int? Score, string? Grade, IReadOnlyList<HealthSu
         foreach (var track in ordered)
         {
             double progress = Math.Clamp(elapsed / plan.Requirements.DurationSeconds, 0, 1);
-            double target = DjEngine.TargetEnergy(plan.Requirements.EnergyCurve, progress);
+            double target = DjEngine.TargetEnergy(plan.Requirements, progress);
             healthTracks.Add(new(track.Position, track.Track.Id, ValidEnergy(track.Track) ? track.Track.Energy : null,
                 Math.Round(target, 2)));
             if (ValidEnergy(track.Track))
@@ -78,7 +78,7 @@ public sealed record SetHealth(int? Score, string? Grade, IReadOnlyList<HealthSu
             }
             elapsed += track.Track.DurationSeconds;
         }
-        string curve = plan.Requirements.EnergyCurve switch
+        string curve = plan.Requirements.EnergyTargets is not null ? "custom journey" : plan.Requirements.EnergyCurve switch
         {
             EnergyCurve.WarmUp => "Warm-up", EnergyCurve.HighEnergy => "High energy",
             EnergyCurve.PeakAndCooldown => "Peak & cooldown", EnergyCurve.Wave => "Wave", _ => "Progressive build"

@@ -17,7 +17,7 @@ This increment is a functioning **backend foundation and personal-library planni
 | FR-009 collections | Ordered owner-scoped collections and revisioned membership |
 | FR-010–019 sources/discovery/identity | Source and rights types established; live adapters, inbox and normalization workflows deferred |
 | FR-020–021 natural language | Model-backed set-intent preview with owner-scoped vocabulary, validated requirements and bounded interpretation assumptions; mood/vocals retained only when explicitly mentioned in the prompt; web builder fills editable requirements for durable or synchronous generation |
-| FR-022 manual controls | Duration/BPM/energy/genre/mood/vocals/territory/exclusions; multi-source controls later |
+| FR-022 manual controls | Duration/BPM/energy/genre/mood/vocals/territory/exclusions; optional custom energy journeys with 2–12 control points and five presets as editable points; frontend editor and named profiles later; multi-source controls later |
 | FR-023 candidate pool | Personal-library candidates, bounded at 5,000; owner-scoped read-only cumulative eligibility diagnostics and blocking-filter messages; multi-source identity resolution later |
 | FR-024 rights filter | Planning/Mixable eligibility, license windows and territories; permissions fail closed |
 | FR-025–028 musical compatibility | Deterministic filtering, BPM/graded Camelot distance/energy/genre scoring and energy curves; directional +7 key moves and three-level key reasons |
@@ -54,6 +54,13 @@ D4 signal capture has started with per-version selection provenance (MP-PROV-001
 labels record how a version was made, never confirmed playback, and add no learning or
 personalization. Suggestion acceptance hints are client-supplied; frontend integration follows
 in MP-FE-011. Origins are stored inside existing plan JSON, with no persistence migration.
+
+Custom energy curves (MP-CURVE-001) add optional requirements control points shared by generation,
+journeys, alternatives and health. The four linear presets have exact editable points; Wave
+has a twelve-point approximation. The original preset formulas remain the default. Capability
+`customEnergyCurves` and `GET /api/v1/energy-curves/presets` expose the backend feature. Points
+persist inside existing version and job JSON with no migration. Named profiles, the frontend
+editor and live-data comparison remain separate work or reviewer verification.
 
 Alternative journeys preview three owner-scoped drafts without saving. A chosen variant is saved
 through synchronous generation and follows the current library at save time. Small-library
