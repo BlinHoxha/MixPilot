@@ -43,7 +43,18 @@ public sealed class EditSetRequest
     [Range(1, int.MaxValue)] public int ExpectedRevision { get; init; }
     [Required, MinLength(1), MaxLength(200)] public Guid[] OrderedTrackIds { get; init; } = [];
     [Required, MaxLength(200)] public Guid[] LockedTrackIds { get; init; } = [];
+    public EditSetOriginRequest? Origin { get; init; }
 }
+
+public sealed class EditSetOriginRequest
+{
+    public string Kind { get; init; } = "";
+    public int? Position { get; init; }
+    public int? PredictedHealth { get; init; }
+}
+
+public sealed record VersionOriginResponse(string Kind, string? Variant = null, int? Position = null,
+    int? PredictedHealth = null, int? ActualHealth = null);
 
 public sealed class ApproveSetVersionRequest
 {
@@ -74,6 +85,7 @@ public sealed record SetResponse(Guid Id, string Name, int Revision, int Version
 {
     public SetVersionStatus Status { get; init; }
     public int? ApprovedVersion { get; init; }
+    public VersionOriginResponse Origin { get; init; } = new("unknown");
 }
 
 public sealed record SetSummaryResponse(Guid Id, string Name, int Revision, DateTimeOffset UpdatedAt);
@@ -95,6 +107,7 @@ public sealed record SetAlternativeResponse(Guid TrackId, string Artist, string 
 
 public sealed record SetVersionResponse(int Version, DateTimeOffset CreatedAt)
 {
+    public VersionOriginResponse Origin { get; init; } = new("unknown");
     public SetVersionStatus Status { get; init; }
     public DateTimeOffset? ApprovedAt { get; init; }
 }

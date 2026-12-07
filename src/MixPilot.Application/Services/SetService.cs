@@ -70,6 +70,7 @@ public sealed class SetService(ISetRepository repository, ITrackRepository track
     {
         var plan = engine.GenerateVariant((await TrackCatalog.Load(trackRepository, ct)).Select(t => t.Snapshot()),
             request.Requirements.Domain(), Clock.GetUtcNow(), request.Variant);
+        plan = plan with { Origin = request.Variant is null ? new("generated") : new("journey", request.Variant) };
         var set = new DjSet { Id = Guid.NewGuid(), Name = request.Name.Trim() };
         AddVersion(set, plan); await PersistNew(set, ct);
         return Response(set, set.Versions.Single(), plan);
@@ -133,7 +134,7 @@ public sealed class SetService(ISetRepository repository, ITrackRepository track
         var set = await Require(id, ct);
         return set.Versions.OrderByDescending(v => v.Number).Select(v => new SetVersionResponse(v.Number, v.CreatedAt)
         {
-            Status = Status(set, v), ApprovedAt = v.ApprovedAt
+            Status = Status(set, v), ApprovedAt = v.ApprovedAt, Origin = Read(v).Origin.Response()
         }).ToArray();
     }
 
@@ -165,12 +166,17 @@ public sealed class SetService(ISetRepository repository, ITrackRepository track
         var set = await Require(id, ct); CheckRevision(set, request.ExpectedRevision);
         var latest = Read(set.Versions.MaxBy(v => v.Number)!);
         var plan = engine.Generate((await TrackCatalog.Load(trackRepository, ct)).Select(t => t.Snapshot()), request.Requirements.Domain(), Clock.GetUtcNow(), latest.Tracks);
-        return await SaveVersion(set, plan, ct);
+        return await SaveVersion(set, plan with { Origin = new("regenerated") }, ct);
     }
 
     public async Task<SetResponse> Edit(Guid id, EditSetRequest request, CancellationToken ct)
     {
         var set = await Require(id, ct); CheckRevision(set, request.ExpectedRevision);
+        var hint = request.Origin;
+        if (hint is not null && (hint.Kind is not ("manual-edit" or "suggestion-accepted") ||
+            hint.PredictedHealth is < 0 or > 100 ||
+            (hint.Kind == "suggestion-accepted" && (hint.Position is null or < 1 || hint.Position > request.OrderedTrackIds.Length))))
+            throw new RuleViolation("validation_failed", "Origin must be manual-edit or suggestion-accepted; suggestions require a position in the new order and predicted health between 0 and 100.", 400);
         var current = Read(set.Versions.MaxBy(v => v.Number)!);
         if (request.OrderedTrackIds.Distinct().Count() != request.OrderedTrackIds.Length ||
             request.LockedTrackIds.Distinct().Count() != request.LockedTrackIds.Length ||
@@ -189,7 +195,12 @@ public sealed class SetService(ISetRepository repository, ITrackRepository track
         int duration = tracks.Sum(t => t.Track.DurationSeconds);
         string[] warnings = Math.Abs(duration - current.Requirements.DurationSeconds) > current.Requirements.DurationSeconds * 0.1
             ? ["The manually edited duration differs from the target by more than 10%."] : [];
-        return await SaveVersion(set, new(current.Requirements, tracks.ToArray(), warnings), ct);
+        var plan = new SetPlan(current.Requirements, tracks.ToArray(), warnings);
+        plan = plan with { Origin = hint?.Kind == "suggestion-accepted"
+            ? new("suggestion-accepted", Position: hint.Position, PredictedHealth: hint.PredictedHealth,
+                ActualHealth: SetHealth.Evaluate(plan).Score)
+            : new("manual-edit") };
+        return await SaveVersion(set, plan, ct);
     }
 
     private async Task<SetResponse> SaveVersion(DjSet set, SetPlan plan, CancellationToken ct)

@@ -25,8 +25,12 @@ public sealed record EligibilityStep(string Filter, string Description, int Rema
 
 public sealed record SetPlan(SetRequirements Requirements, PlannedTrack[] Tracks, string[] Warnings)
 {
+    public VersionOrigin? Origin { get; init; }
     public int DurationSeconds => Tracks.Sum(t => t.Track.DurationSeconds);
 }
+
+public sealed record VersionOrigin(string Kind, string? Variant = null, int? Position = null,
+    int? PredictedHealth = null, int? ActualHealth = null);
 
 public sealed class DjSet : OwnedEntity
 {

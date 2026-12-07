@@ -4479,6 +4479,25 @@
         },
         "additionalProperties": false
       },
+      "EditSetOriginRequest": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "predictedHealth": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "EditSetRequest": {
         "required": [
           "lockedTrackIds",
@@ -4508,6 +4527,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          "origin": {
+            "$ref": "#/components/schemas/EditSetOriginRequest"
           }
         },
         "additionalProperties": false
@@ -5882,6 +5904,9 @@
             "type": "integer",
             "format": "int32",
             "nullable": true
+          },
+          "origin": {
+            "$ref": "#/components/schemas/VersionOriginResponse"
           }
         },
         "additionalProperties": false
@@ -6041,6 +6066,9 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/VersionOriginResponse"
           },
           "status": {
             "$ref": "#/components/schemas/SetVersionStatus"
@@ -6402,6 +6430,34 @@
           }
         },
         "additionalProperties": {}
+      },
+      "VersionOriginResponse": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "variant": {
+            "type": "string",
+            "nullable": true
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "predictedHealth": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "actualHealth": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
       }
     },
     "securitySchemes": {

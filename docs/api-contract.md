@@ -278,6 +278,30 @@ Approval rechecks every track's current eligibility and rights against the selec
 
 Set version numbers are contiguous within a set and are independent of its `revision`. `approvedAt` records when a version was first approved; later supersession does not change it.
 
+Every set detail response and versions-list entry includes `origin`, stored with that immutable
+version's plan. **Provenance records selection, not playback.** It does not confirm that a
+track was played or drive personalization. `origin.kind` is:
+
+- `generated` for synchronous or job generation without a variant;
+- `journey` with `variant: "best" | "opening" | "path"` for generation with an explicit variant
+  (including explicit `"best"`);
+- `regenerated` for saved regeneration;
+- `manual-edit` for edits without a hint or with a `manual-edit` hint;
+- `suggestion-accepted` for an edit labelled by the client as accepting a suggestion;
+- `unknown` for older stored versions without provenance.
+
+`PUT /api/v1/sets/{id}/tracks` accepts optional
+`origin: { kind: "manual-edit" | "suggestion-accepted", position?, predictedHealth? }`.
+`suggestion-accepted` requires a 1-based `position` within the **new** track order. Optional
+integer `predictedHealth` must be 0–100. Invalid kinds, missing/out-of-range suggestion
+positions or out-of-range predictions return 400 `validation_failed`, saving nothing.
+Suggestion origins expose `position`, the supplied `predictedHealth` (null if absent), and
+`actualHealth`, computed server-side from the saved snapshots using the same evaluation as
+`GET /api/v1/sets/{id}/health`. The hint is only a client-supplied selection label; it does not
+prove a suggestion was requested or change tracks, locks, eligibility or revision rules.
+Manual-edit hints discard position/prediction details; other origins have null detail fields.
+The web app's suggestion hint integration is a separate task.
+
 `GET /api/v1/sets/{id}/positions/{position}/alternatives?limit=10` returns the latest version number, position, current track ID and up to `limit` candidates from the owner's current library (maximum 5,000 registered tracks). `limit` is 1–25, default 10; invalid values return 400 `validation_failed`. Missing or unowned sets and missing positions return 404 `not_found`; locked positions return 422 `position_locked`. When no candidate qualifies, `items` is empty (200).
 
 Suggestions recheck current rights and musical constraints, exclude tracks already in the set, and reject longer swaps that exceed the 110% duration budget. Equal or shorter swaps are allowed even if the set is already over budget. Ranking combines transition compatibility with the existing neighbours (55%), the requested energy curve (30%) and duration similarity (15%), then track ID for ties. Scores and components are reported to three decimals, with BPM, key, energy and duration reasons. The endpoint is read-only and changes no revision or version. Apply a suggestion by replacing the track ID in the full ordered list sent to `PUT /api/v1/sets/{id}/tracks`, with the current `expectedRevision` and desired locks; that existing write revalidates eligibility. Capabilities advertise `setAlternatives`.

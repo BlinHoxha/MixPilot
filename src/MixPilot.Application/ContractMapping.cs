@@ -36,7 +36,11 @@ public static class ContractMapping
 
     public static SetResponse Response(this DjSet s, SetVersion v, SetPlan plan) => new(s.Id, s.Name,
         s.Revision, v.Number, plan.Requirements.Response(), plan.DurationSeconds,
-        plan.Tracks.Select(p => p.Response()).ToArray(), plan.Warnings, v.CreatedAt);
+        plan.Tracks.Select(p => p.Response()).ToArray(), plan.Warnings, v.CreatedAt)
+        { Origin = plan.Origin.Response() };
+
+    public static VersionOriginResponse Response(this VersionOrigin? origin) => origin is null
+        ? new("unknown") : new(origin.Kind, origin.Variant, origin.Position, origin.PredictedHealth, origin.ActualHealth);
 
     public static SetTrackResponse Response(this PlannedTrack p) => new(p.Position, p.Track.Id, p.Track.Artist,
             p.Track.Title, p.Track.Version, p.Track.DurationSeconds, p.Track.Bpm, p.Track.MusicalKey,

@@ -28,7 +28,7 @@ This increment is a functioning **backend foundation and personal-library planni
 | FR-035 lock | Locked positions preserved during regeneration; unavailable locks fail explicitly |
 | FR-036 replace | Manual eligible replacement and ranked alternative suggestions for the latest version, including the current track's score/reasons baseline and predicted overall health with its delta; predictions retain the other tracks' saved snapshots; live next-track ranking is available separately under FR-040; taste/recency signals later |
 | FR-037 conversational editing | Deferred |
-| FR-038 versions | Immutable recoverable versions after edits/regeneration |
+| FR-038 versions | Immutable recoverable versions after edits/regeneration with stored selection provenance: generated, journey (variant), regenerated, manual edit or accepted suggestion (position, optional predicted and server-computed actual health); legacy versions read unknown |
 | FR-039 explanation | Deterministic reasons and snapshot health breakdown with per-track energy/curve targets and coverage warnings (metadata planning score, not audio analysis), plus Framework grounded-answer service with citations; local extractive provider by default in Development, configurable Azure provider not live-tested |
 | FR-040 live recommendations | Beta owner-scoped next-track ranking from the now-playing track; strict up/down energy direction with reported fallback, unchanged hold ranking, BPM window, played-track exclusions and current Planning rights; read-only, no persisted play history or playback |
 | FR-041–048 advanced intelligence/discovery/acquisition | Deferred |
@@ -49,6 +49,11 @@ Implemented now in the backend: one API for both clients, DTO boundaries, metada
 Pending in the frontend: production mobile sign-in, native secure credential storage, mobile editing/quick-save and full native device testing. Playlist download UI awaits frontend integration with the export endpoint. Audio upload/playback, SignalR and external discovery await backend capabilities.
 
 Set-generation jobs are durable PostgreSQL rows with owner-scoped polling, leases and cancellation. Real-time notifications and other job kinds remain prepared designs for subsequent work.
+
+D4 signal capture has started with per-version selection provenance (MP-PROV-001). These
+labels record how a version was made, never confirmed playback, and add no learning or
+personalization. Suggestion acceptance hints are client-supplied; frontend integration follows
+in MP-FE-011. Origins are stored inside existing plan JSON, with no persistence migration.
 
 Alternative journeys preview three owner-scoped drafts without saving. A chosen variant is saved
 through synchronous generation and follows the current library at save time. Small-library
