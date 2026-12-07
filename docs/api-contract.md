@@ -389,15 +389,27 @@ There is no mood, vocal or duration-budget filter. The current track and all pla
 excluded; another owner's tracks are never considered. The current track may have unknown
 metadata; candidates still require generation's metadata and rights.
 
-Ranking uses `0.7 × Compatibility(current, candidate) + 0.3 × energyFit`, with the unchanged
+For `hold`, unknown current energy, or a direction fallback, ranking uses
+`0.7 × Compatibility(current, candidate) + 0.3 × energyFit`, with the unchanged
 40% BPM / 30% graded Camelot / 20% energy / 10% genre compatibility. Energy fit is
 `1 − abs(candidate.energy − target) / 9`, where target is current energy +1 for `up`, unchanged
 for `hold`, or −1 for `down`, clamped to 1–10. Unknown current energy gives every candidate
-energy fit 1. Sort by full-precision score descending, then track ID; report score and transition
-compatibility rounded to three decimals.
+energy fit 1.
+
+For `up`/`down` with known current energy, first restrict eligible candidates to strictly
+higher/lower energy. If any exist, rank only those by `0.7 × T' + 0.3 × energyFit`, where
+`T' = (0.4 × bpm + 0.3 × harmonic + 0.1 × genre) / 0.8` uses the same BPM, graded Camelot
+and genre factors as compatibility, excluding energy similarity. If none exist, use the
+original ranking over all eligible candidates and set `directionFallback: true`, including
+when no eligible candidates exist. Otherwise `directionFallback` is false; it is always false
+for `hold` or unknown current energy. Eligibility, rights and exclusions apply before this
+direction test. Sort by full-precision score descending, then track ID; report score and
+transition compatibility rounded to three decimals. `transition` always reports the full
+compatibility including energy similarity, even when ranking uses `T'`.
 
 The `CommonResult<LiveNextResponse>` data contains `currentTrackId`, `energyDirection`,
-`eligibleCount` (before limiting), and `items`. Each item contains `trackId`, `artist`, `title`,
+`eligibleCount` (all eligible candidates before direction filtering or limiting), `items`,
+and `directionFallback`. Each item contains `trackId`, `artist`, `title`,
 `version`, `durationSeconds`, `bpm`, `musicalKey`, `energy`, `genre`, `score`, `transition`,
 `keyReason` and ordered `reasons`: signed `BPM +1.25`, `BPM -1.25` or `BPM ±0` (or
 `BPM unknown`), the shared key reason, then `Energy 5 → 6` (or `Energy unknown`). Numeric

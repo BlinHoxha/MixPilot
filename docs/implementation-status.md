@@ -30,7 +30,7 @@ This increment is a functioning **backend foundation and personal-library planni
 | FR-037 conversational editing | Deferred |
 | FR-038 versions | Immutable recoverable versions after edits/regeneration |
 | FR-039 explanation | Deterministic reasons and snapshot health breakdown with per-track energy/curve targets and coverage warnings (metadata planning score, not audio analysis), plus Framework grounded-answer service with citations; local extractive provider by default in Development, configurable Azure provider not live-tested |
-| FR-040 live recommendations | Beta owner-scoped next-track ranking from the now-playing track; up/hold/down energy direction, BPM window, played-track exclusions, current Planning rights and shared compatibility scoring; read-only, no persisted play history or playback |
+| FR-040 live recommendations | Beta owner-scoped next-track ranking from the now-playing track; strict up/down energy direction with reported fallback, unchanged hold ranking, BPM window, played-track exclusions and current Planning rights; read-only, no persisted play history or playback |
 | FR-041–048 advanced intelligence/discovery/acquisition | Deferred |
 | FR-049 DJ software export | Owner-scoped M3U8 and Rekordbox XML playlist export from saved snapshots; approved version by default, otherwise latest; missing file locations reported/skipped; frontend download, Serato/Traktor, cue points and audio export deferred |
 | FR-050–051 modes | Planning works; Mixable filtering exists but initial registrations have no audio grants |
@@ -68,6 +68,10 @@ Job set creation and the conditional succeeded transition commit in one database
 Development can use the loopback-only AI-Framework Ollama adapter for structured set-intent previews and prompt-based jobs. Local remains the default, and set explanations remain extractive. No live Ollama service is part of the automated test suite.
 
 ## Verification and release gaps
+
+Decimal BPM bounds (20–300 inclusive) are validated without integer rounding for track
+create/update, library queries, DJ profiles and set requirements. Nullable track/query BPM
+fields remain optional. CSV and Rekordbox import checks are unchanged.
 
 The automated suite covers domain rules, relational CRUD and constraints, authenticated owner boundaries, duplicate/CSV validation, Rekordbox XML mapping and DTD rejection, import atomicity and limits, Kestrel request-size enforcement, stale and concurrent writes, saved versions/locks, playlist export formats and version selection, OpenAPI drift, architecture boundaries and PostgreSQL migration/model generation.
 

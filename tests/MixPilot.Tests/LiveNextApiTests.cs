@@ -53,6 +53,7 @@ public sealed class LiveNextApiTests
         Assert.Equal(JsonSerializer.Serialize(result), JsonSerializer.Serialize(again));
         Assert.Equal(library[0].Id, result.CurrentTrackId);
         Assert.Equal("hold", result.EnergyDirection);
+        Assert.False(result.DirectionFallback);
         Assert.Equal(6, result.EligibleCount);
         Assert.Equal(library.Skip(2).Take(2).Select(t => t.Id), result.Items.Select(t => t.TrackId));
         var item = result.Items[0];
@@ -170,12 +171,23 @@ public sealed class LiveNextApiTests
             var result = await Data<LiveNextResponse>(await client.PostAsJsonAsync("/api/v1/live/next",
                 new { currentTrackId = library[0].Id, territory = "HU", energyDirection = direction, bpmWindow = 0, limit = 1 }));
             Assert.Equal(direction, result.EnergyDirection);
+            Assert.False(result.DirectionFallback);
             Assert.Equal(expected, Assert.Single(result.Items).TrackId);
             Assert.Equal(2, result.EligibleCount);
         }
         var filtered = await Data<LiveNextResponse>(await client.PostAsJsonAsync("/api/v1/live/next",
             new { currentTrackId = library[0].Id, territory = "HU", genre = "Techno" }));
         Assert.Empty(filtered.Items);
+        var fallback = await Data<LiveNextResponse>(await client.PostAsJsonAsync("/api/v1/live/next",
+            new { currentTrackId = library[0].Id, territory = "HU", energyDirection = "up",
+                playedTrackIds = new[] { library[2].Id }, bpmWindow = 0 }));
+        Assert.True(fallback.DirectionFallback);
+        Assert.Equal(1, fallback.EligibleCount);
+        Assert.Equal(library[1].Id, Assert.Single(fallback.Items).TrackId);
+        var emptyFallback = await Data<LiveNextResponse>(await client.PostAsJsonAsync("/api/v1/live/next",
+            new { currentTrackId = library[0].Id, territory = "HU", energyDirection = "down", genre = "Techno" }));
+        Assert.True(emptyFallback.DirectionFallback);
+        Assert.Empty(emptyFallback.Items);
         await using (var db = factory.OwnerContext(owner))
         {
             var current = await db.Tracks.SingleAsync(t => t.Id == library[0].Id);
@@ -187,6 +199,11 @@ public sealed class LiveNextApiTests
             new { currentTrackId = library[0].Id, territory = "HU", bpmWindow = 0,
                 playedTrackIds = Enumerable.Repeat(Guid.NewGuid(), 500).ToArray(), limit = 10 }));
         Assert.Equal(3, unknown.EligibleCount);
+        Assert.False(unknown.DirectionFallback);
         Assert.All(unknown.Items, t => { Assert.Equal("BPM unknown", t.Reasons[0]); Assert.Equal("Energy unknown", t.Reasons[2]); });
+        var unknownUp = await Data<LiveNextResponse>(await client.PostAsJsonAsync("/api/v1/live/next",
+            new { currentTrackId = library[0].Id, territory = "HU", energyDirection = "up", limit = 10 }));
+        Assert.False(unknownUp.DirectionFallback);
+        Assert.Equal(JsonSerializer.Serialize(unknown.Items), JsonSerializer.Serialize(unknownUp.Items));
     }
 }

@@ -26,11 +26,13 @@ public sealed class LiveNextTests(ITestOutputHelper output)
         // Hold score: .7*.977777... + .3*(8/9) = .951111...
         Assert.All(hold.Items, t => { Assert.Equal(0.978, t.Transition); Assert.Equal(0.951, t.Score); });
         var rising = Rank(current, [down, up], "up");
-        Assert.Equal(up.Id, rising.Items[0].Track.Id);
-        Assert.Equal(new[] { 0.984, 0.918 }, rising.Items.Select(t => t.Score));
+        Assert.Equal(up.Id, Assert.Single(rising.Items).Track.Id);
+        Assert.Equal(1, rising.Items[0].Score);
+        Assert.False(rising.DirectionFallback);
         var falling = Rank(current, [up, down], "down");
-        Assert.Equal(down.Id, falling.Items[0].Track.Id);
-        Assert.Equal(new[] { 0.984, 0.918 }, falling.Items.Select(t => t.Score));
+        Assert.Equal(down.Id, Assert.Single(falling.Items).Track.Id);
+        Assert.Equal(1, falling.Items[0].Score);
+        Assert.False(falling.DirectionFallback);
     }
 
     [Theory]
@@ -40,6 +42,7 @@ public sealed class LiveNextTests(ITestOutputHelper output)
     {
         var result = Rank(Track(1, energy), [Track(2, energy)], direction);
         Assert.Equal(1, Assert.Single(result.Items).Score);
+        Assert.True(result.DirectionFallback);
     }
 
     [Fact]

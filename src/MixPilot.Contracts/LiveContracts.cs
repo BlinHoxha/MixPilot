@@ -21,7 +21,10 @@ public sealed class LiveNextRequest : IValidatableObject
 }
 
 public sealed record LiveNextResponse(Guid CurrentTrackId, string EnergyDirection, int EligibleCount,
-    IReadOnlyList<LiveNextItemResponse> Items);
+    IReadOnlyList<LiveNextItemResponse> Items)
+{
+    public bool DirectionFallback { get; init; }
+}
 public sealed record LiveNextItemResponse(Guid TrackId, string Artist, string Title, string Version,
     int DurationSeconds, decimal? Bpm, string? MusicalKey, int? Energy, string Genre,
     double Score, double Transition, string KeyReason, IReadOnlyList<string> Reasons);

@@ -4751,6 +4751,9 @@
             "items": {
               "$ref": "#/components/schemas/LiveNextItemResponse"
             }
+          },
+          "directionFallback": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false

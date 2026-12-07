@@ -17,6 +17,6 @@ public sealed class LiveService(ITrackRepository tracks, DjEngine engine, TimePr
         return new(current.Id, request.EnergyDirection, result.EligibleCount, result.Items.Select(c =>
             new LiveNextItemResponse(c.Track.Id, c.Track.Artist, c.Track.Title, c.Track.Version,
                 c.Track.DurationSeconds, c.Track.Bpm, c.Track.MusicalKey, c.Track.Energy, c.Track.Genre,
-                c.Score, c.Transition, c.KeyReason, c.Reasons)).ToArray());
+                c.Score, c.Transition, c.KeyReason, c.Reasons)).ToArray()) { DirectionFallback = result.DirectionFallback };
     }
 }

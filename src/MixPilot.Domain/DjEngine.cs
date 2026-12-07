@@ -15,11 +15,23 @@ public sealed class DjEngine
         var eligible = library.Where(t => IsEligible(t, requirements, now)).ToArray();
         int direction = request.EnergyDirection switch { "up" => 1, "down" => -1, _ => 0 };
         double? target = current.Energy is { } energy ? Math.Clamp(energy + direction, 1, 10) : null;
-        var ranked = eligible.Select(t =>
+        bool strictDirection = direction != 0 && current.Energy is not null;
+        var directional = strictDirection
+            ? eligible.Where(t => direction > 0 ? t.Energy > current.Energy : t.Energy < current.Energy).ToArray()
+            : [];
+        bool fallback = strictDirection && directional.Length == 0;
+        var ranked = (strictDirection && !fallback ? directional : eligible).Select(t =>
         {
             double transition = Compatibility(current, t);
             double fit = target is { } value ? 1 - Math.Abs(t.Energy!.Value - value) / 9 : 1;
-            return (Track: t, Transition: transition, Score: 0.7 * transition + 0.3 * fit);
+            double rankingTransition = transition;
+            if (strictDirection && !fallback)
+            {
+                double bpmScore = current.Bpm is { } valueBpm ? BpmScore(valueBpm, t.Bpm!.Value) : 0;
+                double genre = string.Equals(current.Genre, t.Genre, StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+                rankingTransition = (0.4 * bpmScore + 0.3 * HarmonicScore(current.MusicalKey, t.MusicalKey) + 0.1 * genre) / 0.8;
+            }
+            return (Track: t, Transition: transition, Score: 0.7 * rankingTransition + 0.3 * fit);
         }).OrderByDescending(t => t.Score).ThenBy(t => t.Track.Id).Take(request.Limit);
         return new(eligible.Length, ranked.Select(t =>
         {
@@ -29,7 +41,7 @@ public sealed class DjEngine
             string energyReason = current.Energy is null ? "Energy unknown" : $"Energy {current.Energy} → {t.Track.Energy}";
             return new RankedNextTrack(t.Track, Math.Round(t.Score, 3), Math.Round(t.Transition, 3), key,
                 [bpmReason, key, energyReason]);
-        }).ToArray());
+        }).ToArray()) { DirectionFallback = fallback };
     }
 
     public SetPlan Generate(IEnumerable<TrackSnapshot> candidates, SetRequirements requirements,

@@ -15,7 +15,7 @@ public class TrackWriteRequest : IValidatableObject
     [Required, StringLength(300)] public string Title { get; init; } = "";
     [StringLength(200)] public string Version { get; init; } = "";
     [Range(1, 7200)] public int DurationSeconds { get; init; }
-    [Range(20, 300)] public decimal? Bpm { get; init; }
+    [Range(typeof(decimal), "20", "300", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true)] public decimal? Bpm { get; init; }
     [RegularExpression("^(?:[1-9]|1[0-2])[AB]$")] public string? MusicalKey { get; init; }
     [Range(1, 10)] public int? Energy { get; init; }
     [StringLength(100)] public string Genre { get; init; } = "";
@@ -68,8 +68,8 @@ public sealed class TrackQuery : PageQuery, IValidatableObject
     [StringLength(100)] public string? Genre { get; init; }
     [StringLength(100)] public string? Subgenre { get; init; }
     [StringLength(40)] public string? Tag { get; init; }
-    [Range(20, 300)] public decimal? MinBpm { get; init; }
-    [Range(20, 300)] public decimal? MaxBpm { get; init; }
+    [Range(typeof(decimal), "20", "300", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true)] public decimal? MinBpm { get; init; }
+    [Range(typeof(decimal), "20", "300", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true)] public decimal? MaxBpm { get; init; }
     [EnumDataType(typeof(TrackMissingField))] public TrackMissingField? Missing { get; init; }
     [EnumDataType(typeof(TrackSort))] public TrackSort SortBy { get; init; } = TrackSort.CreatedAt;
     [EnumDataType(typeof(OrderDirection))] public OrderDirection Direction { get; init; } = OrderDirection.Desc;
@@ -104,8 +104,8 @@ public sealed class SaveProfileRequest : IValidatableObject
 {
     [Required, StringLength(100)] public string DisplayName { get; init; } = "";
     [StringLength(100)] public string PreferredGenre { get; init; } = "";
-    [Range(20, 300)] public decimal MinBpm { get; init; } = 110;
-    [Range(20, 300)] public decimal MaxBpm { get; init; } = 140;
+    [Range(typeof(decimal), "20", "300", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true)] public decimal MinBpm { get; init; } = 110;
+    [Range(typeof(decimal), "20", "300", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true)] public decimal MaxBpm { get; init; } = 140;
     public bool? PreferVocals { get; init; }
     [Range(0, int.MaxValue)] public int ExpectedRevision { get; init; }
     public IEnumerable<ValidationResult> Validate(ValidationContext context)

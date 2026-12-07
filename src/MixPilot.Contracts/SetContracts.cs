@@ -5,8 +5,8 @@ namespace MixPilot.Contracts;
 public sealed class SetRequirementsRequest : IValidatableObject
 {
     [Range(60, 28800)] public int DurationSeconds { get; init; } = 3600;
-    [Range(20, 300)] public decimal MinBpm { get; init; } = 110;
-    [Range(20, 300)] public decimal MaxBpm { get; init; } = 140;
+    [Range(typeof(decimal), "20", "300", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true)] public decimal MinBpm { get; init; } = 110;
+    [Range(typeof(decimal), "20", "300", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true)] public decimal MaxBpm { get; init; } = 140;
     [StringLength(100)] public string? Genre { get; init; }
     [StringLength(100)] public string? Mood { get; init; }
     public bool? HasVocals { get; init; }
