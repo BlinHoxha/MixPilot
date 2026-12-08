@@ -2,6 +2,7 @@ using System.Text.Json;
 using Framework.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using MixPilot.Application.Abstractions.Identity;
 using MixPilot.Domain;
 
@@ -12,6 +13,7 @@ public sealed class MixPilotDbContext(DbContextOptions<MixPilotDbContext> option
     public string OwnerKey => user.OwnerKey;
     public DbSet<Track> Tracks => Set<Track>();
     public DbSet<Collection> Collections => Set<Collection>();
+    public DbSet<EnergyProfile> EnergyProfiles => Set<EnergyProfile>();
     public DbSet<DjProfile> Profiles => Set<DjProfile>();
     public DbSet<DjSet> Sets => Set<DjSet>();
     public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
@@ -22,6 +24,7 @@ public sealed class MixPilotDbContext(DbContextOptions<MixPilotDbContext> option
         base.OnModelCreating(model);
         ConfigureOwned(model.Entity<Track>());
         ConfigureOwned(model.Entity<Collection>());
+        ConfigureOwned(model.Entity<EnergyProfile>());
         ConfigureOwned(model.Entity<DjProfile>());
         ConfigureOwned(model.Entity<DjSet>());
         model.Entity<Track>(b =>
@@ -40,6 +43,19 @@ public sealed class MixPilotDbContext(DbContextOptions<MixPilotDbContext> option
             b.Property(t => t.Rights).HasConversion(r => JsonSerializer.Serialize(r, (JsonSerializerOptions?)null),
                 json => JsonSerializer.Deserialize<RightsProfile>(json, (JsonSerializerOptions?)null)!);
             b.HasIndex(t => new { t.OwnerKey, t.IdentityKey });
+        });
+        model.Entity<EnergyProfile>(b =>
+        {
+            b.Property(p => p.Name).HasMaxLength(100).IsRequired();
+            b.Property(p => p.NormalizedName).HasMaxLength(100).IsRequired();
+            b.Property(p => p.Points).IsRequired().HasMaxLength(4096)
+                .HasConversion(points => JsonSerializer.Serialize(points, (JsonSerializerOptions?)null),
+                    json => JsonSerializer.Deserialize<EnergyPoint[]>(json, (JsonSerializerOptions?)null)!)
+                .Metadata.SetValueComparer(new ValueComparer<EnergyPoint[]>(
+                    (a, b) => a != null && b != null && a.SequenceEqual(b),
+                    points => points.Aggregate(0, (hash, point) => HashCode.Combine(hash, point.GetHashCode())),
+                    points => points.ToArray()));
+            b.HasIndex(p => new { p.OwnerKey, p.NormalizedName }).IsUnique();
         });
         model.Entity<Collection>(b =>
         {

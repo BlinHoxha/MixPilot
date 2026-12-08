@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using MixPilot.Application.Abstractions.Identity;
 using MixPilot.Infrastructure;
 using Npgsql;
@@ -53,9 +54,9 @@ public sealed class PostgresFixture : IAsyncLifetime
         }
     }
 
-    public MixPilotDbContext Create(string ownerKey) => new(
+    public MixPilotDbContext Create(string ownerKey, params IInterceptor[] interceptors) => new(
         new DbContextOptionsBuilder<MixPilotDbContext>()
-            .UseNpgsql(connectionString, options => options.CommandTimeout(10)).Options,
+            .UseNpgsql(connectionString, options => options.CommandTimeout(10)).AddInterceptors(interceptors).Options,
         new TestUser(ownerKey));
 
     public async Task DisposeAsync()

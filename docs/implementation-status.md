@@ -17,7 +17,7 @@ This increment is a functioning **backend foundation and personal-library planni
 | FR-009 collections | Ordered owner-scoped collections and revisioned membership |
 | FR-010–019 sources/discovery/identity | Source and rights types established; live adapters, inbox and normalization workflows deferred |
 | FR-020–021 natural language | Model-backed set-intent preview with owner-scoped vocabulary, validated requirements and bounded interpretation assumptions; mood/vocals retained only when explicitly mentioned in the prompt; web builder fills editable requirements for durable or synchronous generation |
-| FR-022 manual controls | Duration/BPM/energy/genre/mood/vocals/territory/exclusions; optional custom energy journeys with 2–12 control points and five presets as editable points; frontend editor and named profiles later; multi-source controls later |
+| FR-022 manual controls | Duration/BPM/energy/genre/mood/vocals/territory/exclusions; optional custom energy journeys with 2–12 control points and five presets as editable points; owner-scoped reusable energy profiles and request-time generation resolution; frontend editor and multi-source controls later |
 | FR-023 candidate pool | Personal-library candidates, bounded at 5,000; owner-scoped read-only cumulative eligibility diagnostics and blocking-filter messages; multi-source identity resolution later |
 | FR-024 rights filter | Planning/Mixable eligibility, license windows and territories; permissions fail closed |
 | FR-025–028 musical compatibility | Deterministic filtering, BPM/graded Camelot distance/energy/genre scoring and energy curves; directional +7 key moves and three-level key reasons |
@@ -59,8 +59,15 @@ Custom energy curves (MP-CURVE-001) add optional requirements control points sha
 journeys, alternatives and health. The four linear presets have exact editable points; Wave
 has a twelve-point approximation. The original preset formulas remain the default. Capability
 `customEnergyCurves` and `GET /api/v1/energy-curves/presets` expose the backend feature. Points
-persist inside existing version and job JSON with no migration. Named profiles, the frontend
-editor and live-data comparison remain separate work or reviewer verification.
+persist inside existing version and job JSON with no migration. Reusable energy profiles
+(MP-PROFILE-001) add owned, revisioned CRUD and duplication with case-insensitive name
+uniqueness per owner, deterministic bounded pagination and the EnergyProfiles-only migration.
+All five structured requirement entry points resolve profile ids to points before generation
+or queuing; saved versions and queued jobs remain independent of later profile changes.
+The frontend editor and live-data comparison remain separate work. Independent regression,
+OpenAPI drift and disposable PostgreSQL migration/race verification remain with the reviewer.
+The owner's database has not been accessed; real-database deployment is a separate R3 gate.
+Rolling back EnergyProfiles deletes profiles and requires a recovery plan preserving them.
 
 Alternative journeys preview three owner-scoped drafts without saving. A chosen variant is saved
 through synchronous generation and follows the current library at save time. Small-library

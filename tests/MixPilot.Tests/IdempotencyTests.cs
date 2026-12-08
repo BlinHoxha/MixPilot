@@ -32,7 +32,7 @@ public sealed class IdempotencyTests(ApiFactory factory) : IClassFixture<ApiFact
         (await response.Content.ReadFromJsonAsync<JsonObject>())!["code"]!.GetValue<string>();
 
     [Fact]
-    public async Task OpenApi_documents_header_on_exactly_six_operations()
+    public async Task OpenApi_documents_header_on_exactly_eight_operations()
     {
         using var client = factory.Client(Guid.NewGuid().ToString());
         var document = await client.GetFromJsonAsync<JsonObject>("/swagger/v1/swagger.json");
@@ -46,7 +46,8 @@ public sealed class IdempotencyTests(ApiFactory factory) : IClassFixture<ApiFact
             .OrderBy(value => value).ToArray();
         Assert.Equal(new[]
         {
-            "POST /api/v1/collections", "POST /api/v1/imports/csv", "POST /api/v1/imports/rekordbox",
+            "POST /api/v1/collections", "POST /api/v1/energy-profiles", "POST /api/v1/energy-profiles/{id}/duplicate",
+            "POST /api/v1/imports/csv", "POST /api/v1/imports/rekordbox",
             "POST /api/v1/set-generation-jobs", "POST /api/v1/sets/generate", "POST /api/v1/tracks"
         }, withHeader);
     }

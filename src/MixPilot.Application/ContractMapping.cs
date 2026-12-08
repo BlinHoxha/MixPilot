@@ -5,6 +5,18 @@ namespace MixPilot.Application;
 
 public static class ContractMapping
 {
+    public static EnergyProfileResponse Response(this EnergyProfile p) => new(p.Id, p.Name,
+        p.Points.Select(point => new EnergyPointRequest(point.At, point.Energy)).ToArray(),
+        p.Revision, p.CreatedAt, p.UpdatedAt);
+
+    public static SetRequirementsRequest WithEnergyPoints(this SetRequirementsRequest r, EnergyPoint[] points) => new()
+    {
+        DurationSeconds = r.DurationSeconds, MinBpm = r.MinBpm, MaxBpm = r.MaxBpm,
+        Genre = r.Genre, Mood = r.Mood, HasVocals = r.HasVocals, EnergyCurve = r.EnergyCurve,
+        Mode = r.Mode, Territory = r.Territory, ExcludedTrackIds = r.ExcludedTrackIds,
+        EnergyTargets = points.Select(p => new EnergyPointRequest(p.At, p.Energy)).ToArray()
+    };
+
     public static RightsResponse Response(this RightsProfile r) => new(r.CanReference, r.CanAnalyze,
         r.CanStream, r.CanDownload, r.CanTempoShift, r.CanKeyShift, r.CanMix, r.CanExportAudio,
         r.CanPublish, r.Territories, r.LicenseStart, r.LicenseEnd);

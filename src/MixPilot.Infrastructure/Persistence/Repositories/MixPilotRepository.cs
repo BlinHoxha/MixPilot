@@ -52,11 +52,14 @@ public abstract class MixPilotRepository<TEntity>(MixPilotDbContext context, ILo
         try { return await context.SaveChangesAsync(ct); }
         catch (DbUpdateConcurrencyException)
         { throw new RuleViolation("revision_conflict", "The resource changed. Fetch the latest version before retrying.", 409); }
-        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: "23505" })
-        { throw new RuleViolation("resource_conflict", "A conflicting resource was created. Refresh and retry.", 409); }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: "23505" } error)
+        { throw UniqueConflict(error); }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: "23503" })
         { throw new RuleViolation("resource_in_use", "Remove this track from its collections before deleting it.", 409); }
     }
+
+    protected virtual RuleViolation UniqueConflict(PostgresException error) =>
+        new("resource_conflict", "A conflicting resource was created. Refresh and retry.", 409);
 
     protected static async Task<PageResponse<T>> Page<T>(IQueryable<T> query, PageQuery page, CancellationToken ct) where T : OwnedEntity
     {

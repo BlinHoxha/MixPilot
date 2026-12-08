@@ -27,6 +27,7 @@ public static class DependencyInjection
         services.AddSingleton(TimeProvider.System);
         services.AddScoped<ITrackRepository, TrackRepository>();
         services.AddScoped<ICollectionRepository, CollectionRepository>();
+        services.AddScoped<IEnergyProfileRepository, EnergyProfileRepository>();
         services.AddScoped<IDjProfileRepository, DjProfileRepository>();
         services.AddScoped<ISetRepository, SetRepository>();
         services.AddScoped<IIdempotencyStore, IdempotencyStore>();
@@ -36,6 +37,7 @@ public static class DependencyInjection
         services.AddScoped<ITrackService, TrackService>();
         services.AddScoped<ILiveService, LiveService>();
         services.AddScoped<ICollectionService, CollectionService>();
+        services.AddScoped<IEnergyProfileService, EnergyProfileService>();
         services.AddScoped<IDjProfileService, DjProfileService>();
         services.AddScoped<ISetService, SetService>();
         services.AddScoped<SetGenerationJobService>();

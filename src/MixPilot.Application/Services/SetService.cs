@@ -9,11 +9,12 @@ using MixPilot.Domain;
 namespace MixPilot.Application.Services;
 
 public sealed class SetService(ISetRepository repository, ITrackRepository trackRepository, DjEngine engine,
-    ILogger<SetService> logger, TimeProvider clock)
+    ILogger<SetService> logger, TimeProvider clock, IEnergyProfileService energyProfiles)
     : MixPilotService<DjSet, ISetRepository>(repository, logger, clock), ISetService
 {
     public async Task<SetJourneysResponse> Journeys(SetRequirementsRequest request, CancellationToken ct)
     {
+        request = await energyProfiles.Resolve(request, ct);
         var journeys = engine.GenerateJourneys((await TrackCatalog.Load(trackRepository, ct)).Select(t => t.Snapshot()),
             request.Domain(), Clock.GetUtcNow());
         var best = journeys[0].Plan;
@@ -53,6 +54,7 @@ public sealed class SetService(ISetRepository repository, ITrackRepository track
 
     public async Task<SetEligibilityResponse> Eligibility(SetRequirementsRequest request, CancellationToken ct)
     {
+        request = await energyProfiles.Resolve(request, ct);
         var result = DjEngine.DiagnoseEligibility((await TrackCatalog.Load(trackRepository, ct)).Select(t => t.Snapshot()),
             request.Domain(), Clock.GetUtcNow());
         return new(result.LibraryCount, result.Steps.Select(s => new SetEligibilityStep(s.Filter, s.Description, s.RemainingCount)).ToArray(),
@@ -68,8 +70,9 @@ public sealed class SetService(ISetRepository repository, ITrackRepository track
 
     public async Task<SetResponse> Generate(GenerateSetRequest request, CancellationToken ct)
     {
+        var requirements = await energyProfiles.Resolve(request.Requirements, ct);
         var plan = engine.GenerateVariant((await TrackCatalog.Load(trackRepository, ct)).Select(t => t.Snapshot()),
-            request.Requirements.Domain(), Clock.GetUtcNow(), request.Variant);
+            requirements.Domain(), Clock.GetUtcNow(), request.Variant);
         plan = plan with { Origin = request.Variant is null ? new("generated") : new("journey", request.Variant) };
         var set = new DjSet { Id = Guid.NewGuid(), Name = request.Name.Trim() };
         AddVersion(set, plan); await PersistNew(set, ct);
@@ -165,7 +168,8 @@ public sealed class SetService(ISetRepository repository, ITrackRepository track
     {
         var set = await Require(id, ct); CheckRevision(set, request.ExpectedRevision);
         var latest = Read(set.Versions.MaxBy(v => v.Number)!);
-        var plan = engine.Generate((await TrackCatalog.Load(trackRepository, ct)).Select(t => t.Snapshot()), request.Requirements.Domain(), Clock.GetUtcNow(), latest.Tracks);
+        var requirements = await energyProfiles.Resolve(request.Requirements, ct);
+        var plan = engine.Generate((await TrackCatalog.Load(trackRepository, ct)).Select(t => t.Snapshot()), requirements.Domain(), Clock.GetUtcNow(), latest.Tracks);
         return await SaveVersion(set, plan with { Origin = new("regenerated") }, ct);
     }
 

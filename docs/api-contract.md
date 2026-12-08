@@ -374,6 +374,48 @@ scores >= 0.8, "Workable Camelot key change." for scores >= 0.45 and < 0.8, and
 track to the candidate and the candidate to the next track. Saved set snapshots retain
 their stored scores and reasons; this rule applies when calculating new scores.
 
+## Reusable energy profiles
+
+Capability `energyProfiles` exposes owner-scoped `/api/v1/energy-profiles`:
+
+| Method and route | Request | Success |
+| --- | --- | --- |
+| `GET /api/v1/energy-profiles` | `pageNumber` (default 1), `pageSize` (default 20, 1–100) | Paged profiles, newest `createdAt` first, then `id` ascending |
+| `GET /api/v1/energy-profiles/{id}` | — | Profile |
+| `POST /api/v1/energy-profiles` | `{ name, points, expectedRevision: 0 }` | 201 + Location; revision 1 |
+| `PUT /api/v1/energy-profiles/{id}` | `{ name, points, expectedRevision }` | Updated profile; revision incremented |
+| `POST /api/v1/energy-profiles/{id}/duplicate` | `{ name }` | 201 + Location; new id and revision 1, copied points |
+| `DELETE /api/v1/energy-profiles/{id}?expectedRevision=N` | Current revision | 204 |
+
+Responses use the existing `CommonResult` / `PageResponse` envelopes. Each profile has
+`id`, `name`, `points`, `revision`, `createdAt` and `updatedAt`. Create and duplicate accept
+the optional owner-scoped `Idempotency-Key` header. PUT supplies the complete name and points;
+resubmit the current value when changing only one of them.
+
+Names are trimmed, required, 1–100 characters after trimming, and contain no control
+characters. Names are unique per owner using `Trim().ToUpperInvariant()`, backed by the
+database unique index. Create, update and duplicate conflicts return 409
+`energy_profile_name_conflict`; duplicate never renames automatically. A case-only rename
+of the same profile is allowed, and different owners can use the same name. Invalid names
+or points return 400 `validation_failed`. Points use exactly the existing `energyTargets`
+validation and messages: 2–12 points, strictly increasing positions from 0 to 1, energy
+1–10 and at most two decimals. Create with a nonzero revision, stale update and stale delete
+return 409 `revision_conflict`. Missing and foreign profiles return 404 `not_found`.
+
+Structured requirements for generate, journeys, eligibility, regenerate and job creation
+accept optional `energyProfileId`. Supplying both `energyProfileId` and `energyTargets`
+returns 400 `validation_failed`; an unknown or foreign id returns 404 `not_found` at every
+entry point. The service resolves the owner's profile at request time. Saved plans and queued
+job `RequirementsJson` contain the resolved points and omit the profile id. The worker does
+not look up profiles. Later edits or deletion cannot alter saved versions or queued jobs;
+future requests resolve the latest profile points. Requests without an id retain their
+existing preset or explicit-point behavior. There is no per-owner profile count limit.
+
+The EnergyProfiles migration adds only its table, primary key, owner/creation index and unique
+owner/normalized-name index. Applying it to a real database requires separate owner approval
+as an R3 operation. Rolling it back drops all stored profiles; recovery after real use must
+preserve profiles created since any pre-migration backup.
+
 ## Set health
 
 `GET /api/v1/sets/{id}/health?version=N` returns `CommonResult<SetHealthResponse>`.

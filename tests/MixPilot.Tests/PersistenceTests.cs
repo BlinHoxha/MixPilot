@@ -36,9 +36,11 @@ public sealed class PersistenceTests
     public void PostgreSql_migration_generates_schema_without_a_server()
     {
         using var db = new DesignTimeFactory().CreateDbContext([]);
-        Assert.Equal(5, db.Database.GetMigrations().Count());
+        Assert.Equal(6, db.Database.GetMigrations().Count());
         string script = db.GetService<IMigrator>().GenerateScript(options: MigrationsSqlGenerationOptions.Idempotent);
         Assert.Contains("CREATE TABLE \"Tracks\"", script);
+        Assert.Contains("CREATE TABLE \"EnergyProfiles\"", script);
+        Assert.Contains("CREATE UNIQUE INDEX \"IX_EnergyProfiles_OwnerKey_NormalizedName\"", script);
         Assert.Contains("CREATE TABLE \"SetVersion\"", script);
         Assert.Contains("ADD \"ApprovedVersion\"", script);
         Assert.Contains("ADD \"ApprovedAt\"", script);

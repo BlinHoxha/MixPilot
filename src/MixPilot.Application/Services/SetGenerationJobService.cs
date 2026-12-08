@@ -11,7 +11,8 @@ using MixPilot.Domain;
 namespace MixPilot.Application.Services;
 
 public sealed class SetGenerationJobService(ISetGenerationJobRepository jobs, ISetService sets,
-    ISetPromptInterpreter interpreter, IUnitOfWork unitOfWork, TimeProvider clock) : ISetGenerationJobService, ISetGenerationJobProcessor
+    ISetPromptInterpreter interpreter, IUnitOfWork unitOfWork, TimeProvider clock,
+    IEnergyProfileService energyProfiles) : ISetGenerationJobService, ISetGenerationJobProcessor
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     { Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false) } };
@@ -20,11 +21,12 @@ public sealed class SetGenerationJobService(ISetGenerationJobRepository jobs, IS
     {
         if (!Validator.TryValidateObject(request, new ValidationContext(request), new List<ValidationResult>(), true))
             throw new RuleViolation("validation_failed", "The job request is invalid.", 400);
+        var requirements = request.Requirements is null ? null : await energyProfiles.Resolve(request.Requirements, ct);
         var now = clock.GetUtcNow();
         var job = new SetGenerationJob
         {
             Name = request.Name.Trim(),
-            RequirementsJson = request.Requirements is null ? null : JsonSerializer.Serialize(request.Requirements, Json),
+            RequirementsJson = requirements is null ? null : JsonSerializer.Serialize(requirements, Json),
             Prompt = request.Prompt,
             Territory = request.Territory,
             CreatedAt = now,

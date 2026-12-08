@@ -32,7 +32,7 @@ public sealed class PostgresIntegrationTests : IAsyncLifetime
     {
         await using var db = fixture.Create(Owner);
         var expected = db.Database.GetMigrations().ToArray();
-        Assert.Equal(5, expected.Length);
+        Assert.Equal(6, expected.Length);
         Assert.Equal(expected, (await db.Database.GetAppliedMigrationsAsync(Ct)).ToArray());
         Assert.False(db.Database.HasPendingModelChanges());
         await db.Database.OpenConnectionAsync(Ct);
@@ -196,7 +196,9 @@ public sealed class PostgresIntegrationTests : IAsyncLifetime
         var jobs = new SetGenerationJobRepository(db);
         var sets = new SetService(new SetRepository(db, NullLogger<SetRepository>.Instance),
             new TrackRepository(db, NullLogger<TrackRepository>.Instance), new DjEngine(),
-            NullLogger<SetService>.Instance, TimeProvider.System);
+            NullLogger<SetService>.Instance, TimeProvider.System,
+            new EnergyProfileService(new EnergyProfileRepository(db, NullLogger<EnergyProfileRepository>.Instance),
+                NullLogger<EnergyProfileService>.Instance, TimeProvider.System));
         IUnitOfWork unit = new UnitOfWork(db);
         var request = new GenerateSetRequest { Name = "Transactional", Requirements = new() { DurationSeconds = 300 } };
         await Assert.ThrowsAsync<InvalidOperationException>(() => unit.ExecuteInTransaction(async ct =>
