@@ -88,6 +88,8 @@ Development can use the loopback-only AI-Framework Ollama adapter for structured
 
 ## Verification and release gaps
 
+`Microsoft.Bcl.Cryptography` is pinned to 10.0.16 (CVE-2026-128145, MP-DEP-001), and bearer-token validation is covered by tests with locally signed tokens. Still open: `AIFramework.Azure` resolves a vulnerable `System.Text.Json` 10.0.3 (not shipped by the MixPilot API; needs an AI-Framework change), and hosts need the .NET runtime 10.0.16 or later.
+
 Decimal BPM bounds (20–300 inclusive) are validated without integer rounding for track
 create/update, library queries, DJ profiles and set requirements. Nullable track/query BPM
 fields remain optional. CSV and Rekordbox import checks are unchanged.

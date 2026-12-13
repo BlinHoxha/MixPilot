@@ -2,6 +2,8 @@
   <ItemGroup>
     <ProjectReference Include="..\MixPilot.Infrastructure\MixPilot.Infrastructure.csproj" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <!-- Direct pin: the transitive 10.0.2 is vulnerable (CVE-2026-128145). -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
     <PackageReference Include="Swashbuckle.AspNetCore" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
   </ItemGroup>
