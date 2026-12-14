@@ -17,6 +17,8 @@ public sealed class SetRepository : MixPilotRepository<DjSet>, ISetRepository
     }
 
     public override IQueryable<DjSet> Query(bool track = false) => base.Query(track).Include(s => s.Versions);
+    public async Task<IReadOnlyList<string>> Names(CancellationToken ct) =>
+        await base.Query().Select(s => s.Name).ToArrayAsync(ct);
     public async Task DeleteWithJobLinks(DjSet set, CancellationToken ct)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(ct);

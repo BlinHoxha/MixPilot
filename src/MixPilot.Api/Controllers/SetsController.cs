@@ -76,6 +76,10 @@ public sealed class SetsController(ISetService sets) : ControllerBase
     [ProducesResponseType<CommonResult<SetResponse>>(200)]
     public async Task<ActionResult<CommonResult<SetResponse>>> Edit(Guid id, EditSetRequest request, CancellationToken ct) =>
         CommonResult<SetResponse>.Success(await sets.Edit(id, request, ct));
+    [HttpPut("{id:guid}/name")]
+    [ProducesResponseType<CommonResult<SetResponse>>(200)]
+    public async Task<ActionResult<CommonResult<SetResponse>>> Rename(Guid id, RenameSetRequest request, CancellationToken ct) =>
+        CommonResult<SetResponse>.Success(await sets.Rename(id, request, ct));
 }
 
 

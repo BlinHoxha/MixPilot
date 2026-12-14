@@ -33,7 +33,7 @@ public sealed class SetRequirementsRequest : IValidatableObject
 
 public sealed class GenerateSetRequest : IValidatableObject
 {
-    [Required, StringLength(150)] public string Name { get; init; } = "";
+    [StringLength(150)] public string? Name { get; init; }
     [Required] public SetRequirementsRequest Requirements { get; init; } = new();
     public string? Variant { get; init; }
     public IEnumerable<ValidationResult> Validate(ValidationContext context)
@@ -47,6 +47,17 @@ public sealed class RegenerateSetRequest
 {
     [Range(1, int.MaxValue)] public int ExpectedRevision { get; init; }
     [Required] public SetRequirementsRequest Requirements { get; init; } = new();
+}
+
+public sealed class RenameSetRequest : IValidatableObject
+{
+    [Required] public string Name { get; init; } = "";
+    [Range(1, int.MaxValue)] public int ExpectedRevision { get; init; }
+    public IEnumerable<ValidationResult> Validate(ValidationContext context)
+    {
+        if (string.IsNullOrWhiteSpace(Name) || Name.Trim().Length > 150 || Name.Any(char.IsControl))
+            yield return new("Name must contain 1-150 characters after trimming and no control characters.", [nameof(Name)]);
+    }
 }
 
 public sealed class EditSetRequest

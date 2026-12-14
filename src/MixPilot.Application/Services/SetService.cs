@@ -71,12 +71,45 @@ public sealed class SetService(ISetRepository repository, ITrackRepository track
     public async Task<SetResponse> Generate(GenerateSetRequest request, CancellationToken ct)
     {
         var requirements = await energyProfiles.Resolve(request.Requirements, ct);
-        var plan = engine.GenerateVariant((await TrackCatalog.Load(trackRepository, ct)).Select(t => t.Snapshot()),
+        var catalog = await TrackCatalog.Load(trackRepository, ct);
+        var plan = engine.GenerateVariant(catalog.Select(t => t.Snapshot()),
             requirements.Domain(), Clock.GetUtcNow(), request.Variant);
         plan = plan with { Origin = request.Variant is null ? new("generated") : new("journey", request.Variant) };
-        var set = new DjSet { Id = Guid.NewGuid(), Name = request.Name.Trim() };
+        string name;
+        if (!string.IsNullOrWhiteSpace(request.Name)) name = request.Name.Trim();
+        else
+        {
+            var selected = plan.Tracks.Select(t => t.Track.Id).ToHashSet();
+            var namingTracks = catalog.Where(t => selected.Contains(t.Id)).ToArray();
+            try
+            {
+                string? profileName = request.Requirements.EnergyProfileId is { } profileId
+                    ? (await energyProfiles.Get(profileId, ct)).Name : null;
+                name = SetNaming.Build(plan.Requirements, namingTracks, profileName, await EntityRepository.Names(ct));
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                logger.LogWarning(error, "Set naming metadata unavailable; using a deterministic fallback.");
+                name = SetNaming.Build(plan.Requirements, namingTracks);
+            }
+        }
+        var set = new DjSet { Id = Guid.NewGuid(), Name = name };
         AddVersion(set, plan); await PersistNew(set, ct);
         return Response(set, set.Versions.Single(), plan);
+    }
+
+    public async Task<SetResponse> Rename(Guid id, RenameSetRequest request, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(request.Name) || request.Name.Trim().Length > 150 ||
+            request.Name.Any(char.IsControl) || request.ExpectedRevision < 1)
+            throw new RuleViolation("validation_failed", "Name must be 1-150 characters and contain no control characters.", 400);
+        var set = await Require(id, ct);
+        CheckRevision(set, request.ExpectedRevision);
+        var latest = set.Versions.MaxBy(v => v.Number)!;
+        set.Name = request.Name.Trim();
+        Touch(set);
+        await PersistChanges(ct);
+        return Response(set, latest, Read(latest));
     }
 
     public async Task<SetResponse> Get(Guid id, int? version, CancellationToken ct)

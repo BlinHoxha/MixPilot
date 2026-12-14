@@ -48,6 +48,7 @@ Pagination is one-based: `pageNumber=1&pageSize=20` with a maximum size of 100. 
 | GET | `/api/v1/sets/{id}/positions/{position}/alternatives` | Ranked replacement suggestions for an unlocked position in the latest version |
 | POST | `/api/v1/sets/{id}/explanation` | Evidence-based explanation through Framework AI services |
 | PUT | `/api/v1/sets/{id}/tracks` | Full order, removals/replacements and locks |
+| PUT | `/api/v1/sets/{id}/name` | Rename with `name` and `expectedRevision`; no new musical version |
 | POST | `/api/v1/sets/{id}/regenerate` | New requirements, preserving locked positions |
 | GET | `/api/v1/sets/{id}/versions` | Version metadata |
 | GET | `/api/v1/sets/{id}/versions/{version}` | Historical snapshot |
@@ -67,6 +68,49 @@ only when the prompt mentions `vocal`, `vocals`, `vocalist`, `instrumental`, `in
 `acapella`, `a cappella`, `singing`, `singer`, `lyrics`, `no vocals` or `without vocals` as whole
 words or phrases. Otherwise the field is null and a mapping assumption explains the removal.
 Genre, BPM, duration and energy-curve mapping are unchanged.
+
+## Set names and renaming
+
+Capability `setNaming` enables optional nullable `name` on synchronous generation and generation
+jobs. Missing, null, empty or whitespace-only names request automatic naming. Explicit names
+retain their existing raw-input maximum of 150 characters and are stored trimmed. Existing sets
+are never renamed automatically; idempotent generation replays return the original set and name.
+
+Automatic names use `[Mood ]Style - Shape - N min`, without a date. Duration is the requested
+seconds divided by 60, rounded down to whole minutes. Mood appears only when requested. Style
+is a nonblank subgenre shared by at least half of the selected tracks, otherwise the requested
+genre, otherwise a genre shared by at least half, otherwise `Mixed`. Groups ignore case;
+qualifying groups sort by track count descending, then case-insensitive ordinal name ascending.
+Each group uses its ordinal-smallest spelling, independent of track order. Missing metadata
+counts in the denominator. Subgenre naming adds no subgenre filter to generation.
+
+Shape is the saved energy profile's name for synchronous profile generation, `Custom journey`
+for explicit energy points, or the preset label: `Progressive build`, `Wave`, `Peak & cooldown`,
+`High energy`, `Warm-up`. Jobs store resolved profile points, so their profile shape is
+`Custom journey`. Prompt jobs use interpreted requirements and selected tracks, never prompt
+text as the name. No naming provider or network request is used.
+
+Parts are trimmed and control characters removed. Style and shape are shortened to fit 150
+characters including any suffix. If the caller already has that exact name, try ` (2)`, ` (3)`
+and so on, fitting each candidate separately. Comparisons for existing set names are ordinal
+and case-sensitive. Other owners' names are never considered. Names are not unique: concurrent
+generations may share a name. Unusable naming metadata cannot prevent generation; the generic
+fallback is `MixPilot set - N min`.
+
+`PUT /api/v1/sets/{id}/name` accepts `{ "name": "New name", "expectedRevision": 3 }`.
+Name is required, contains 1-150 characters after trimming, and contains no control characters
+(including at its edges). Names may duplicate another set. Success returns 200 with
+`CommonResult<SetResponse>` for the latest version, the trimmed name and incremented `revision`.
+The response `updatedAt` is the version's creation time and stays unchanged; the set list
+(`GET /api/v1/sets`) `updatedAt` reflects the rename. Invalid input returns 400 `validation_failed`,
+an unknown or another owner's set returns 404 `not_found`, and a stale revision returns 409 `revision_conflict`.
+The endpoint accepts no idempotency key; repeating the old revision returns 409.
+
+Revision is the concurrency token for all set mutations. Version numbers represent musical
+history: rename creates no version and changes no tracks, order, locks, energy targets, health,
+plan JSON, version origin, approval or version timestamps. Future historical track-usage
+calculations therefore see the same musical history. Edit, regeneration, approval and journey
+variant saves never rewrite an existing name. Export file names use the current set name.
 
 ## Custom energy curves
 
@@ -534,7 +578,7 @@ TanStack Query keys should include the active identity and the resource/filter t
 
 Set creation and a successful job finish commit in one database transaction. If the worker loses its lease before finish, that attempt's set is rolled back; a reclaimed attempt can generate one result. The synchronous generation endpoint is unchanged.
 
-Set generation now has persistent jobs. `POST /api/v1/set-generation-jobs` accepts a name plus exactly one of structured `requirements` or `prompt` with `territory`. It returns 202 and a `Location` pointing to `/api/v1/jobs/{id}`. The job contains `kind: setGeneration`, status (`queued`, `running`, `succeeded`, `failed`, `cancelled`), progress, optional `errorCode` and `resultSetId`, timestamps and a correlation ID. `GET /api/v1/jobs` is offset-paged, newest first. The worker polls PostgreSQL, claims with a two-minute lease and retries an expired lease up to three attempts. Queued cancellation is immediate; running cancellation is honored between interpretation and generation steps. Terminal cancellation returns 409 `job_not_cancellable`. Jobs are enabled by default and can be disabled with `Jobs:Enabled=false`; `Jobs:PollSeconds` defaults to 2. The synchronous set-generation endpoint remains available.
+Set generation now has persistent jobs. `POST /api/v1/set-generation-jobs` accepts an optional name plus exactly one of structured `requirements` or `prompt` with `territory`. It returns 202 and a `Location` pointing to `/api/v1/jobs/{id}`. The job contains `kind: setGeneration`, status (`queued`, `running`, `succeeded`, `failed`, `cancelled`), progress, optional `errorCode` and `resultSetId`, timestamps and a correlation ID. `GET /api/v1/jobs` is offset-paged, newest first. The worker polls PostgreSQL, claims with a two-minute lease and retries an expired lease up to three attempts. Queued cancellation is immediate; running cancellation is honored between interpretation and generation steps. Terminal cancellation returns 409 `job_not_cancellable`. Jobs are enabled by default and can be disabled with `Jobs:Enabled=false`; `Jobs:PollSeconds` defaults to 2. The synchronous set-generation endpoint remains available.
 
 Analysis/discovery and large imports remain planned for persistent jobs. SignalR will send owner-scoped job-change notifications carrying job ID and revision, prompting re-fetch. Clients must recover by polling after reconnects and missed events. Native push is a separate delivery mechanism.
 

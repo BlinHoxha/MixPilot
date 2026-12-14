@@ -4,7 +4,7 @@ namespace MixPilot.Contracts;
 
 public sealed class CreateSetGenerationJobRequest : IValidatableObject
 {
-    [Required, StringLength(150, MinimumLength = 1)] public string Name { get; init; } = "";
+    [StringLength(150)] public string? Name { get; init; }
     public SetRequirementsRequest? Requirements { get; init; }
     public string? Prompt { get; init; }
     public string? Territory { get; init; }

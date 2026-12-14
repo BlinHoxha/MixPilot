@@ -9,6 +9,7 @@ public interface ISetService
     Task<SetEligibilityResponse> Eligibility(SetRequirementsRequest request, CancellationToken ct);
     Task Delete(Guid id, int revision, CancellationToken ct);
     Task<SetResponse> Generate(GenerateSetRequest request, CancellationToken ct);
+    Task<SetResponse> Rename(Guid id, RenameSetRequest request, CancellationToken ct);
     Task<SetResponse> Get(Guid id, int? version, CancellationToken ct);
     Task<SetHealthResponse> Health(Guid id, int? version, CancellationToken ct);
     Task<SetExportResponse> Export(Guid id, SetExportFormat format, int? version, CancellationToken ct);

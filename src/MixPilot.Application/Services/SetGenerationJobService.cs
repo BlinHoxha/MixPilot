@@ -25,7 +25,7 @@ public sealed class SetGenerationJobService(ISetGenerationJobRepository jobs, IS
         var now = clock.GetUtcNow();
         var job = new SetGenerationJob
         {
-            Name = request.Name.Trim(),
+            Name = request.Name?.Trim() ?? "",
             RequirementsJson = requirements is null ? null : JsonSerializer.Serialize(requirements, Json),
             Prompt = request.Prompt,
             Territory = request.Territory,
