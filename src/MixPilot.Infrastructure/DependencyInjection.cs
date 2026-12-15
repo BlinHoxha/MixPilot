@@ -40,6 +40,8 @@ public static class DependencyInjection
         services.AddScoped<IEnergyProfileService, EnergyProfileService>();
         services.AddScoped<IDjProfileService, DjProfileService>();
         services.AddScoped<ISetService, SetService>();
+        services.AddScoped<ILibraryInsightsRepository, LibraryInsightsRepository>();
+        services.AddScoped<ILibraryInsightService, LibraryInsightService>();
         services.AddScoped<SetGenerationJobService>();
         services.AddScoped<ISetGenerationJobService>(provider => provider.GetRequiredService<SetGenerationJobService>());
         services.AddScoped<ISetGenerationJobProcessor>(provider => provider.GetRequiredService<SetGenerationJobService>());

@@ -28,6 +28,8 @@ Pagination is one-based: `pageNumber=1&pageSize=20` with a maximum size of 100. 
 | POST | `/api/v1/live/next` | Read-only ranked next tracks from the owner's library |
 | POST | `/api/v1/set-generation-jobs` | Queue durable set generation; returns 202, a job body and `Location` |
 | GET | `/api/v1/jobs` | Owner-scoped newest-first job page |
+| GET | `/api/v1/insights/library/summary` | Read-only saved-set usage summary of the owner's library (see Library insights) |
+| GET | `/api/v1/insights/library/tracks` | Paged per-track saved-set usage and status (see Library insights) |
 | GET | `/api/v1/jobs/{id}` | Owner-scoped job status and result set ID |
 | POST | `/api/v1/jobs/{id}/cancel` | Cancel queued job or request running-job cancellation |
 | POST | `/api/v1/set-intents` | Preview validated set requirements from a natural-language prompt; no set is generated |
@@ -565,6 +567,61 @@ and `directionFallback`. Each item contains `trackId`, `artist`, `title`,
 reasons use invariant decimal formatting. No candidates returns 200 with `items: []` and
 `eligibleCount: 0`. This beta recommendation is a metadata planning aid; playback, DJ-software
 integration and persisted play history are separate work.
+
+## Library insights
+
+Capability `libraryInsights` advertises two read-only, owner-scoped endpoints that summarize how the library is used by
+**saved sets**. Appearing in a saved set is planned usage; it is never evidence that a track was played, and every response
+carries `basis: "savedSets"`. No performance history exists in MixPilot yet.
+
+- `GET /api/v1/insights/library/summary` returns `CommonResult<LibraryInsightsSummaryResponse>`.
+- `GET /api/v1/insights/library/tracks` returns `CommonResult<LibraryInsightTracksResponse>` with a `PageResponse` of tracks.
+
+Shared query parameters: `from` and `to` (ISO 8601 UTC instants with `Z` or an explicit offset; an offset-less value is 400),
+`scope` (`eligible` default, or `approved`: only sets with an approved version), `forgottenDays` (7-730, default 90) and
+`recentImportDays` (1-365, default 30). The summary adds `top` (1-25, default 5). The tracks endpoint adds `pageNumber`,
+`pageSize` (1-100), `status` (`all`, `neverUsed`, `recentlyImportedNeverUsed`, `olderNeverUsed`, `forgotten`, `active`, `used`),
+`sortBy` (`importedAt`, `allTimeSavedSetCount`, `selectedPeriodSavedSetCount`, `lastSavedSetAt`, `artist`, `title`) and
+`direction`. Without `sortBy` the order is newest import first. Explicit sorts default to ascending for `artist`, `title` and
+`lastSavedSetAt` and to descending for `importedAt` and the counts. Ties always break on artist, title and track id, ordinally.
+
+**What counts.** Each saved set counts once, through its *counted version*: the approved version when one exists (even if newer
+drafts exist), otherwise the latest version. Other versions are never read. The counted date is that version's creation time. A
+set's name and revision never affect usage, regeneration of an unapproved set replaces its counted version, and deleted sets
+leave no trace. Unsaved alternatives, previews and failed or cancelled jobs are not saved sets.
+
+**Period.** `from` is inclusive and `to` exclusive, in UTC. With neither parameter no period is selected and the
+`selectedPeriod` blocks are `null`. A future `from`, `from >= to` or a span over 3,650 days is 400. A future `to` is accepted.
+`asOf` is the time of calculation; it is not a reconstruction of the database at that instant.
+
+**Classification is always all-time** within the chosen scope, and the period never changes it. A track in no counted set is
+`neverUsed` (split into recently imported when imported within `recentImportDays` of `asOf`, inclusive, and older). A track last
+saved strictly before `asOf - forgottenDays` is `forgotten`; the rest are `active`. `allTime` and `selectedPeriod` counts are
+reported separately.
+
+**Rankings.** `topArtists`, `topGenres` and `topSubgenres` use the current library metadata. Values are compared after trimming,
+collapsing whitespace and invariant upper-casing; the most frequent original spelling is shown. Blank values appear under
+`unspecified`, not in the ranked items. Each value reports `appearances` (track appearances across counted sets),
+`distinctSets` and `distinctTracks`. The primary rank is `appearances`, then `distinctSets`, `distinctTracks` and the
+normalized value, ordinally. `mostUsedTracks` needs at least two counted sets.
+
+**Activity** counts persisted musical versions (never the revision number): sets created, musical versions created, versions
+after the first, and first approvals. `ApprovedAt` records only the first approval of a version, so this is not an approval
+event log, and deleted sets are not reconstructed.
+
+**Integrity and provisional results.** `unresolvedTrackReferenceCount` is the number of distinct track ids in counted sets that no
+longer resolve to a current library track. A counted plan that cannot be read is excluded and reported; it is never treated as an
+empty set, and the request still returns 200. In that case `integrity.complete` is `false`, `unreadableCountedVersionCount`
+and `unreadableReasons` (`invalidJson`, `missingTracks`, `invalidTrackId`, `missingCountedVersion`) say what happened,
+`unreadableSetIds` lists up to 20 set ids (ascending, `unreadableSetIdsTruncated` says more exist), and `provisionalResults` names
+the result groups that must not be treated as authoritative (usage counts, utilization, classification, most-used tracks,
+metadata rankings and unresolved references on the summary; usage counts and classification on the tracks endpoint),
+because tracks in unreadable plans were not counted and never-used or forgotten results may be overstated. `warningCodes`
+carries stable codes (`unreadable_counted_plans`, `provisional_results`) so consumers need not parse `warnings` text.
+No plan text or exception detail is returned. Consumers such as rediscovery must check `integrity.complete`.
+
+**Consistency.** Sets are read in keyset batches of 100, one statement per batch. Each set is read atomically, but the whole
+calculation is not a snapshot: a set changed during the request is counted as it was when its batch ran.
 
 ## Authentication, caching and transport
 

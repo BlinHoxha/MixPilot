@@ -97,6 +97,14 @@ file names follow the current name. Profile jobs use `Custom journey` because th
 requirements already contain resolved points. No migration, naming provider or network call
 is added. Frontend integration is MP-FE-015; AI suggestions remain deferred to MP-NAME-002.
 
+Library insights (MP-INSIGHT-001) are implemented in the backend. Capability `libraryInsights` advertises
+`GET /api/v1/insights/library/summary` and `/tracks`, which report saved-set usage (never actual
+performance) with all-time classification, selected-period counts, metadata rankings and musical
+activity. Counts use each saved set's approved or latest version, read from the existing plan JSON in
+keyset batches; there is no migration, index or cache. An unreadable counted plan returns an
+explicit incomplete result with provisional markers. Frontend work is MP-FE-016; rediscovery is
+MP-REDISC-001 and builds on the same usage model.
+
 `Microsoft.Bcl.Cryptography` is pinned to 10.0.16 (CVE-2026-128145, MP-DEP-001), and bearer-token validation is covered by tests with locally signed tokens. Still open: `AIFramework.Azure` resolves a vulnerable `System.Text.Json` 10.0.3 (not shipped by the MixPilot API; needs an AI-Framework change), and hosts need the .NET runtime 10.0.16 or later.
 
 Decimal BPM bounds (20–300 inclusive) are validated without integer rounding for track
