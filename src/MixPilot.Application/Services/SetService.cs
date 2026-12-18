@@ -9,14 +9,17 @@ using MixPilot.Domain;
 namespace MixPilot.Application.Services;
 
 public sealed class SetService(ISetRepository repository, ITrackRepository trackRepository, DjEngine engine,
-    ILogger<SetService> logger, TimeProvider clock, IEnergyProfileService energyProfiles)
+    ILogger<SetService> logger, TimeProvider clock, IEnergyProfileService energyProfiles, ILibraryInsightsRepository history)
     : MixPilotService<DjSet, ISetRepository>(repository, logger, clock), ISetService
 {
     public async Task<SetJourneysResponse> Journeys(SetRequirementsRequest request, CancellationToken ct)
     {
         request = await energyProfiles.Resolve(request, ct);
-        var journeys = engine.GenerateJourneys((await TrackCatalog.Load(trackRepository, ct)).Select(t => t.Snapshot()),
-            request.Domain(), Clock.GetUtcNow());
+        var catalog = await TrackCatalog.Load(trackRepository, ct);
+        var requirements = request.Domain();
+        var now = Clock.GetUtcNow();
+        var journeys = engine.GenerateJourneys(catalog.Select(t => t.Snapshot()), requirements, now,
+            await History(requirements, catalog, null, now, ct));
         var best = journeys[0].Plan;
         var bestIds = best.Tracks.Select(t => t.Track.Id).ToHashSet();
         var bestHealth = SetHealth.Evaluate(best);
@@ -47,7 +50,7 @@ public sealed class SetService(ISetRepository repository, ITrackRepository track
             drafts.Add(new(journey.Variant, label, description, plan.Tracks.Select(t => t.Response()).ToArray(),
                 plan.DurationSeconds, plan.Warnings, health.Score, health.Grade,
                 health.SubScores.Select(s => new SetHealthSubScoreResponse(s.Name, s.Score, s.Weight, s.Explanation)).ToArray(),
-                Math.Round(overlap, 2), notes));
+                Math.Round(overlap, 2), notes) { Rediscovery = plan.Rediscovery.Response() });
         }
         return new(drafts);
     }
@@ -72,8 +75,10 @@ public sealed class SetService(ISetRepository repository, ITrackRepository track
     {
         var requirements = await energyProfiles.Resolve(request.Requirements, ct);
         var catalog = await TrackCatalog.Load(trackRepository, ct);
-        var plan = engine.GenerateVariant(catalog.Select(t => t.Snapshot()),
-            requirements.Domain(), Clock.GetUtcNow(), request.Variant);
+        var domain = requirements.Domain();
+        var now = Clock.GetUtcNow();
+        var plan = engine.GenerateVariant(catalog.Select(t => t.Snapshot()), domain, now, request.Variant,
+            await History(domain, catalog, null, now, ct));
         plan = plan with { Origin = request.Variant is null ? new("generated") : new("journey", request.Variant) };
         string name;
         if (!string.IsNullOrWhiteSpace(request.Name)) name = request.Name.Trim();
@@ -202,7 +207,12 @@ public sealed class SetService(ISetRepository repository, ITrackRepository track
         var set = await Require(id, ct); CheckRevision(set, request.ExpectedRevision);
         var latest = Read(set.Versions.MaxBy(v => v.Number)!);
         var requirements = await energyProfiles.Resolve(request.Requirements, ct);
-        var plan = engine.Generate((await TrackCatalog.Load(trackRepository, ct)).Select(t => t.Snapshot()), requirements.Domain(), Clock.GetUtcNow(), latest.Tracks);
+        var catalog = await TrackCatalog.Load(trackRepository, ct);
+        var domain = requirements.Domain();
+        var now = Clock.GetUtcNow();
+        // The set being regenerated is left out of its own history.
+        var plan = engine.Generate(catalog.Select(t => t.Snapshot()), domain, now, latest.Tracks,
+            await History(domain, catalog, id, now, ct));
         return await SaveVersion(set, plan with { Origin = new("regenerated") }, ct);
     }
 
@@ -238,6 +248,19 @@ public sealed class SetService(ISetRepository repository, ITrackRepository track
                 ActualHealth: SetHealth.Evaluate(plan).Score)
             : new("manual-edit") };
         return await SaveVersion(set, plan, ct);
+    }
+
+    // Read only when the request asks for Rediscovery. The reads are the owner-filtered ones Library Intelligence uses.
+    private async Task<RediscoveryHistory?> History(SetRequirements requirements, IReadOnlyList<Track> catalog, Guid? excludedSet,
+        DateTimeOffset now, CancellationToken ct)
+    {
+        if (requirements.Rediscovery is not { } preference) return null;
+        var builder = new LibraryUsageBuilder(new InsightParameters(preference.Scope, now, null, null, preference.ForgottenDays,
+                preference.RecentImportDays),
+            catalog.Select(t => new InsightTrack(t.Id, t.Artist, t.Title, t.Version, t.Genre, t.Subgenre, t.CreatedAt)).ToArray());
+        await foreach (var set in history.StreamCountedSets(preference.Scope, LibraryInsightService.BatchSize, ct))
+            if (set.SetId != excludedSet) builder.AddSet(set);
+        return RediscoveryRules.Classify(builder.Build(), preference.Categories);
     }
 
     private async Task<SetResponse> SaveVersion(DjSet set, SetPlan plan, CancellationToken ct)

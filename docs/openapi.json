@@ -6829,6 +6829,97 @@
         },
         "additionalProperties": false
       },
+      "RediscoveryCategoryType": {
+        "enum": [
+          "neverUsed",
+          "recentlyImported",
+          "forgotten",
+          "underused"
+        ],
+        "type": "string"
+      },
+      "RediscoveryReasonType": {
+        "enum": [
+          "unreadableHistory",
+          "noMatchingTracks",
+          "constraintsPreventIt",
+          "healthProtection"
+        ],
+        "type": "string"
+      },
+      "RediscoveryRequest": {
+        "required": [
+          "categories"
+        ],
+        "type": "object",
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RediscoveryCategoryType"
+            }
+          },
+          "scope": {
+            "$ref": "#/components/schemas/LibraryInsightScope"
+          },
+          "forgottenDays": {
+            "maximum": 730,
+            "minimum": 7,
+            "type": "integer",
+            "format": "int32"
+          },
+          "recentImportDays": {
+            "maximum": 365,
+            "minimum": 1,
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RediscoveryResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/RediscoveryStatusType"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/RediscoveryReasonType"
+          },
+          "basis": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "matchingEligibleTracks": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "selectedTracks": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "healthScore": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "ordinaryHealthScore": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "RediscoveryStatusType": {
+        "enum": [
+          "applied",
+          "notApplied"
+        ],
+        "type": "string"
+      },
       "RegenerateSetRequest": {
         "required": [
           "requirements"
@@ -7759,6 +7850,9 @@
             "items": {
               "type": "string"
             }
+          },
+          "rediscovery": {
+            "$ref": "#/components/schemas/RediscoveryResponse"
           }
         },
         "additionalProperties": false
@@ -7847,6 +7941,9 @@
             "format": "uuid",
             "nullable": true
           },
+          "rediscovery": {
+            "$ref": "#/components/schemas/RediscoveryRequest"
+          },
           "mode": {
             "$ref": "#/components/schemas/PlanningMode"
           },
@@ -7917,6 +8014,9 @@
           },
           "origin": {
             "$ref": "#/components/schemas/VersionOriginResponse"
+          },
+          "rediscovery": {
+            "$ref": "#/components/schemas/RediscoveryResponse"
           }
         },
         "additionalProperties": false
@@ -8062,6 +8162,9 @@
           },
           "rights": {
             "$ref": "#/components/schemas/RightsResponse"
+          },
+          "rediscovery": {
+            "$ref": "#/components/schemas/RediscoveryCategoryType"
           }
         },
         "additionalProperties": false

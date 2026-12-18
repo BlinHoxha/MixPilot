@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace MixPilot.Domain;
 
 public sealed record GenerationOptions
@@ -5,6 +7,8 @@ public sealed record GenerationOptions
     public Guid? ForbiddenOpeningTrackId { get; init; }
     public IReadOnlySet<Guid> PenalizedTrackIds { get; init; } = new HashSet<Guid>();
     public const double Penalty = 0.15;
+    /// <summary>Tracks to prefer when they are nearly as good as the best candidate. Empty for ordinary generation.</summary>
+    public IReadOnlySet<Guid> Preferred { get; init; } = new HashSet<Guid>();
 }
 
 public sealed record SetJourney(string Variant, SetPlan Plan);
@@ -14,12 +18,18 @@ public sealed record SetRequirements(int DurationSeconds, decimal MinBpm, decima
     string Territory, Guid[] ExcludedTrackIds)
 {
     public EnergyPoint[]? EnergyTargets { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RediscoveryPreference? Rediscovery { get; init; }
 }
 
 public sealed record EnergyPoint(double At, double Energy);
 
 public sealed record PlannedTrack(int Position, TrackSnapshot Track, bool IsLocked,
-    double Compatibility, string[] Reasons);
+    double Compatibility, string[] Reasons)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RediscoveryCategory? Rediscovery { get; init; }
+}
 
 public sealed record RankedAlternative(TrackSnapshot Track, double Score, double Transition,
     double EnergyFit, double DurationFit, IReadOnlyList<string> Reasons);
@@ -31,6 +41,8 @@ public sealed record EligibilityStep(string Filter, string Description, int Rema
 public sealed record SetPlan(SetRequirements Requirements, PlannedTrack[] Tracks, string[] Warnings)
 {
     public VersionOrigin? Origin { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RediscoveryOutcome? Rediscovery { get; init; }
     public int DurationSeconds => Tracks.Sum(t => t.Track.DurationSeconds);
 }
 

@@ -6,6 +6,28 @@ public sealed record EnergyPointRequest(double At, double Energy);
 public sealed record EnergyCurvePresetResponse(EnergyCurveType Curve, string Label, bool Exact,
     IReadOnlyList<EnergyPointRequest> Points);
 
+public enum RediscoveryCategoryType { NeverUsed, RecentlyImported, Forgotten, Underused }
+public enum RediscoveryStatusType { Applied, NotApplied }
+public enum RediscoveryReasonType { UnreadableHistory, NoMatchingTracks, ConstraintsPreventIt, HealthProtection }
+
+/// <summary>Opt-in preference for tracks that saved sets have neglected. Saved-set usage, never playback.</summary>
+public sealed class RediscoveryRequest : IValidatableObject
+{
+    [Required] public RediscoveryCategoryType[] Categories { get; init; } = [];
+    [EnumDataType(typeof(LibraryInsightScope))] public LibraryInsightScope Scope { get; init; } = LibraryInsightScope.Eligible;
+    [Range(7, 730)] public int ForgottenDays { get; init; } = 90;
+    [Range(1, 365)] public int RecentImportDays { get; init; } = 30;
+    public IEnumerable<ValidationResult> Validate(ValidationContext context)
+    {
+        if (Categories is not { Length: > 0 and <= 4 } || Categories.Distinct().Count() != Categories.Length ||
+            Categories.Any(c => !Enum.IsDefined(c)))
+            yield return new("Categories must name one to four different Rediscovery categories.", [nameof(Categories)]);
+    }
+}
+
+public sealed record RediscoveryResponse(RediscoveryStatusType Status, RediscoveryReasonType? Reason, string Basis, string Message,
+    int MatchingEligibleTracks, int SelectedTracks, int? HealthScore, int? OrdinaryHealthScore);
+
 public sealed class SetRequirementsRequest : IValidatableObject
 {
     [Range(60, 28800)] public int DurationSeconds { get; init; } = 3600;
@@ -18,6 +40,8 @@ public sealed class SetRequirementsRequest : IValidatableObject
     public EnergyPointRequest[]? EnergyTargets { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public Guid? EnergyProfileId { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public RediscoveryRequest? Rediscovery { get; init; }
     [EnumDataType(typeof(PlanningMode))] public PlanningMode Mode { get; init; } = PlanningMode.Planning;
     [Required, RegularExpression("^[A-Z]{2}$")] public string Territory { get; init; } = "HU";
     [Required, MaxLength(1000)] public Guid[] ExcludedTrackIds { get; init; } = [];
@@ -93,13 +117,21 @@ public sealed record SetExportSkippedTrack(int Position, Guid TrackId, string Ar
 public sealed record SetTrackResponse(int Position, Guid TrackId, string Artist, string Title,
     string Version, int DurationSeconds, decimal? Bpm, string? MusicalKey, int? Energy,
     SourceType Source, string Availability, bool IsLocked, double Compatibility,
-    IReadOnlyList<string> Reasons, RightsResponse Rights);
+    IReadOnlyList<string> Reasons, RightsResponse Rights)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public RediscoveryCategoryType? Rediscovery { get; init; }
+}
 
 public sealed record SetJourneysResponse(IReadOnlyList<SetJourneyResponse> Drafts);
 public sealed record SetJourneyResponse(string Variant, string Label, string Description,
     IReadOnlyList<SetTrackResponse> Tracks, int DurationSeconds, IReadOnlyList<string> Warnings,
     int? HealthScore, string? HealthGrade, IReadOnlyList<SetHealthSubScoreResponse> SubScores,
-    double OverlapWithBest, IReadOnlyList<string> Notes);
+    double OverlapWithBest, IReadOnlyList<string> Notes)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public RediscoveryResponse? Rediscovery { get; init; }
+}
 
 public sealed record SetResponse(Guid Id, string Name, int Revision, int Version,
     SetRequirementsRequest Requirements, int DurationSeconds, IReadOnlyList<SetTrackResponse> Tracks,
@@ -108,6 +140,8 @@ public sealed record SetResponse(Guid Id, string Name, int Revision, int Version
     public SetVersionStatus Status { get; init; }
     public int? ApprovedVersion { get; init; }
     public VersionOriginResponse Origin { get; init; } = new("unknown");
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public RediscoveryResponse? Rediscovery { get; init; }
 }
 
 public sealed record SetSummaryResponse(Guid Id, string Name, int Revision, DateTimeOffset UpdatedAt);

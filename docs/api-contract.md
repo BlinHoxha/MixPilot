@@ -640,3 +640,33 @@ Set generation now has persistent jobs. `POST /api/v1/set-generation-jobs` accep
 Analysis/discovery and large imports remain planned for persistent jobs. SignalR will send owner-scoped job-change notifications carrying job ID and revision, prompting re-fetch. Clients must recover by polling after reconnects and missed events. Native push is a separate delivery mechanism.
 
 No SignalR hub is implemented. CSV imports are synchronous and capped at 500 records/500,000 characters with a 1 MiB request limit. Rekordbox XML imports are synchronous and capped at 5,000 tracks/16 MiB on their action only.
+
+## Rediscovery preference
+
+Capability `rediscovery`. An optional `rediscovery` member of the set requirements, accepted wherever requirements are:
+journeys, generate, regenerate and set-generation jobs. Absent or null means off, and output is then unchanged. It is ignored by
+eligibility, alternatives, live next-track and prompt interpretation. It rests on saved-set usage only: a track in a saved set is
+planned usage, never evidence that it was played.
+
+```json
+"rediscovery": { "categories": ["neverUsed", "forgotten", "underused"], "scope": "eligible", "forgottenDays": 90, "recentImportDays": 30 }
+```
+
+- `categories` (required, 1-4 different values): `neverUsed` (in no counted saved set), `recentlyImported` (never used and
+  imported within `recentImportDays`), `forgotten` (used, not within `forgottenDays`), `underused` (not forgotten and in exactly
+  one counted saved set).
+- `scope`: `eligible` (default, every saved set) or `approved`. `forgottenDays` 7-730, `recentImportDays` 1-365.
+- The counted version of a set is its approved version, otherwise the latest. Regeneration leaves the set being regenerated out.
+
+A preferred track replaces the best candidate at a position only when its score is within 0.05 and it adds no key clash, BPM jump
+above 6 or extra energy miss above one step that the best candidate would not. Hard constraints and locked positions are unchanged.
+The whole draft is compared with its ordinary equivalent; the preference is dropped when Set Health would fall by more than 10
+points. Each journey draft is judged on its own.
+
+Sets and journey drafts that asked for it carry `rediscovery`: `status` (`applied`, `notApplied`), `reason`
+(`unreadableHistory`, `noMatchingTracks`, `constraintsPreventIt`, `healthProtection`), `basis` (`savedSets`), `message`,
+`matchingEligibleTracks`, `selectedTracks`, `healthScore`, `ordinaryHealthScore`. Chosen tracks carry their category in
+`rediscovery` and one extra reason. All these members are omitted when not used.
+
+Saving a generated set adds it to the history. A journey preview and the save that follows are calculated separately, so a new set
+or a day boundary between them can change the result.

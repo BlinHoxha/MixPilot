@@ -105,6 +105,11 @@ keyset batches; there is no migration, index or cache. An unreadable counted pla
 explicit incomplete result with provisional markers. Frontend work is MP-FE-016; rediscovery is
 MP-REDISC-001 and builds on the same usage model.
 
+Rediscovery (MP-REDISC-001) is implemented in the backend: an opt-in `rediscovery` requirement (capability `rediscovery`) that
+prefers never-used, recently imported, forgotten or underused tracks, based on saved-set usage, with quality guards and a Set
+Health protection. No migration, cache or index; history is read only when asked for, and its cost grows with the number of saved
+sets. The web controls are MP-FE-017.
+
 `Microsoft.Bcl.Cryptography` is pinned to 10.0.16 (CVE-2026-128145, MP-DEP-001), and bearer-token validation is covered by tests with locally signed tokens. Still open: `AIFramework.Azure` resolves a vulnerable `System.Text.Json` 10.0.3 (not shipped by the MixPilot API; needs an AI-Framework change), and hosts need the .NET runtime 10.0.16 or later.
 
 Decimal BPM bounds (20–300 inclusive) are validated without integer rounding for track

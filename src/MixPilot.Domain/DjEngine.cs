@@ -79,13 +79,15 @@ public sealed class DjEngine
                     eligible.Single(t => t.Id == p.Value.Track.Id).DurationSeconds);
                 double progress = Math.Clamp(elapsed / (double)requirements.DurationSeconds, 0, 1);
                 double targetEnergy = TargetEnergy(requirements, progress);
-                chosen = eligible.Where(t => !used.Contains(t.Id) &&
-                        (position != 1 || t.Id != options?.ForbiddenOpeningTrackId) &&
-                        !locked.Values.Any(l => l.Track.Id == t.Id) && elapsed + reserved + t.DurationSeconds <= budget)
-                    .OrderByDescending(t => 0.65 * Compatibility(previous, t) +
-                        0.35 * (1 - Math.Abs(t.Energy!.Value - targetEnergy) / 9.0) -
-                        (options?.PenalizedTrackIds.Contains(t.Id) == true ? GenerationOptions.Penalty : 0))
-                    .ThenBy(t => t.Id).FirstOrDefault();
+                double Score(TrackSnapshot t) => 0.65 * Compatibility(previous, t) +
+                    0.35 * (1 - Math.Abs(t.Energy!.Value - targetEnergy) / 9.0) -
+                    (options?.PenalizedTrackIds.Contains(t.Id) == true ? GenerationOptions.Penalty : 0);
+                var open = eligible.Where(t => !used.Contains(t.Id) &&
+                    (position != 1 || t.Id != options?.ForbiddenOpeningTrackId) &&
+                    !locked.Values.Any(l => l.Track.Id == t.Id) && elapsed + reserved + t.DurationSeconds <= budget);
+                chosen = open.OrderByDescending(Score).ThenBy(t => t.Id).FirstOrDefault();
+                if (chosen is not null && options is { Preferred.Count: > 0 })
+                    chosen = Prefer(open, chosen, previous, targetEnergy, options.Preferred, Score);
                 if (chosen is null && hasFutureLocks)
                     throw new RuleViolation("locked_position_unreachable", "Not enough eligible tracks fit before a locked position. Unlock or move that track.");
             }
@@ -115,23 +117,81 @@ public sealed class DjEngine
         return new(requirements, output.ToArray(), warnings.ToArray());
     }
 
+    /// <summary>The highest-scoring preferred candidate within the margin that adds no avoidable key clash, BPM jump or
+    /// energy miss compared with the best candidate; otherwise the best candidate.</summary>
+    private static TrackSnapshot Prefer(IEnumerable<TrackSnapshot> open, TrackSnapshot best, TrackSnapshot? previous,
+        double targetEnergy, IReadOnlySet<Guid> preferred, Func<TrackSnapshot, double> score)
+    {
+        double floor = score(best) - RediscoveryRules.Margin;
+        bool Safe(TrackSnapshot c) =>
+            Math.Abs(c.Energy!.Value - targetEnergy) <= Math.Abs(best.Energy!.Value - targetEnergy) + 1 &&
+            (previous is null ||
+             !(HarmonicScore(previous.MusicalKey, c.MusicalKey) < 0.45 && HarmonicScore(previous.MusicalKey, best.MusicalKey) >= 0.45) &&
+             !(Math.Abs(c.Bpm!.Value - previous.Bpm!.Value) > 6 && Math.Abs(best.Bpm!.Value - previous.Bpm!.Value) <= 6));
+        return open.Where(t => preferred.Contains(t.Id) && score(t) >= floor && Safe(t))
+            .OrderByDescending(score).ThenBy(t => t.Id).FirstOrDefault() ?? best;
+    }
+
+    /// <summary>Ordinary generation when <paramref name="history"/> is null; otherwise the Rediscovery preference with its protections.</summary>
+    public SetPlan Generate(IEnumerable<TrackSnapshot> candidates, SetRequirements requirements, DateTimeOffset now,
+        IReadOnlyList<PlannedTrack>? existing, RediscoveryHistory? history)
+    {
+        var library = candidates.ToArray();
+        var ordinary = Generate(library, requirements, now, existing);
+        return history is null ? ordinary : Apply(library, requirements, now, existing, ordinary, new(), history);
+    }
+
+    private SetPlan Apply(TrackSnapshot[] library, SetRequirements requirements, DateTimeOffset now,
+        IReadOnlyList<PlannedTrack>? existing, SetPlan ordinary, GenerationOptions options, RediscoveryHistory history)
+    {
+        if (!history.Complete) return RediscoveryRules.NotApplied(ordinary, RediscoveryReason.UnreadableHistory, 0);
+        var locked = (existing ?? []).Where(t => t.IsLocked).Select(t => t.Track.Id).ToHashSet();
+        var matching = library.Where(t => history.Matches.ContainsKey(t.Id) && !locked.Contains(t.Id) && IsEligible(t, requirements, now))
+            .Select(t => t.Id).ToHashSet();
+        if (matching.Count == 0) return RediscoveryRules.NotApplied(ordinary, RediscoveryReason.NoMatchingTracks, 0);
+        SetPlan preferred;
+        try { preferred = Generate(library, requirements, now, existing, options with { Preferred = matching }); }
+        catch (RuleViolation) { return RediscoveryRules.NotApplied(ordinary, RediscoveryReason.ConstraintsPreventIt, matching.Count); }
+        return RediscoveryRules.Choose(ordinary, preferred, history.Matches, matching.Count);
+    }
+
     public SetPlan GenerateVariant(IEnumerable<TrackSnapshot> candidates, SetRequirements requirements,
-        DateTimeOffset now, string? variant)
+        DateTimeOffset now, string? variant, RediscoveryHistory? history = null)
     {
         if (variant is not (null or "best" or "opening" or "path"))
             throw new RuleViolation("validation_failed", "Variant must be best, opening or path.", 400);
         var library = candidates.ToArray();
         var best = Generate(library, requirements, now);
-        return Variation(library, requirements, now, variant ?? "best", best);
+        return history is null ? Variation(library, requirements, now, variant ?? "best", best)
+            : Rediscovered(library, requirements, now, variant ?? "best", best, history);
     }
 
     public IReadOnlyList<SetJourney> GenerateJourneys(IEnumerable<TrackSnapshot> candidates,
-        SetRequirements requirements, DateTimeOffset now)
+        SetRequirements requirements, DateTimeOffset now, RediscoveryHistory? history = null)
     {
         var library = candidates.ToArray();
         var best = Generate(library, requirements, now);
         return new[] { "best", "opening", "path" }
-            .Select(variant => new SetJourney(variant, Variation(library, requirements, now, variant, best))).ToArray();
+            .Select(variant => new SetJourney(variant, history is null ? Variation(library, requirements, now, variant, best)
+                : Rediscovered(library, requirements, now, variant, best, history))).ToArray();
+    }
+
+    // Each draft is compared with its own ordinary equivalent, so one draft can keep the preference while another drops it.
+    private SetPlan Rediscovered(TrackSnapshot[] library, SetRequirements requirements, DateTimeOffset now,
+        string variant, SetPlan ordinaryBest, RediscoveryHistory history)
+    {
+        var best = Apply(library, requirements, now, null, ordinaryBest, new(), history);
+        if (variant == "best") return best;
+        // The ordinary equivalent is built exactly as this draft is: around the best journey that is shown (which differs from
+        // the ordinary best when the preference changed it), with the same forbidden opener or penalised tracks, and without
+        // the preference. The 10-point limit and the fallback therefore compare like with like.
+        var ordinary = Variation(library, requirements, now, variant, best);
+        // A library with one possible opener has no different opening, with or without the preference.
+        if (ReferenceEquals(ordinary, best)) return best;
+        GenerationOptions options = variant == "opening"
+            ? new() { ForbiddenOpeningTrackId = best.Tracks[0].Track.Id }
+            : new() { PenalizedTrackIds = best.Tracks.Select(t => t.Track.Id).ToHashSet() };
+        return Apply(library, requirements, now, null, ordinary, options, history);
     }
 
     private SetPlan Variation(TrackSnapshot[] library, SetRequirements requirements, DateTimeOffset now,

@@ -198,7 +198,7 @@ public sealed class PostgresIntegrationTests : IAsyncLifetime
             new TrackRepository(db, NullLogger<TrackRepository>.Instance), new DjEngine(),
             NullLogger<SetService>.Instance, TimeProvider.System,
             new EnergyProfileService(new EnergyProfileRepository(db, NullLogger<EnergyProfileRepository>.Instance),
-                NullLogger<EnergyProfileService>.Instance, TimeProvider.System));
+                NullLogger<EnergyProfileService>.Instance, TimeProvider.System), new LibraryInsightsRepository(db));
         IUnitOfWork unit = new UnitOfWork(db);
         var request = new GenerateSetRequest { Name = "Transactional", Requirements = new() { DurationSeconds = 300 } };
         await Assert.ThrowsAsync<InvalidOperationException>(() => unit.ExecuteInTransaction(async ct =>
