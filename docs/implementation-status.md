@@ -4,6 +4,8 @@ Source: `AI_DJ_Multi_Source_Platform_Functional_Implementation_Plan.pdf` v2.0 an
 
 This increment is a functioning **backend foundation and personal-library planning slice**, not completion of all MVP/UI or future phases.
 
+Release scope and feature freeze for v0.1: see [release-v0.1-scope.md](release-v0.1-scope.md).
+
 | Functional requirements | Status in this increment |
 | --- | --- |
 | FR-001 authentication | JWT integration and owner isolation; external identity provider and signup clients still to configure |
@@ -66,7 +68,10 @@ All five structured requirement entry points resolve profile ids to points befor
 or queuing; saved versions and queued jobs remain independent of later profile changes.
 The frontend editor and live-data comparison remain separate work. Independent regression,
 OpenAPI drift and disposable PostgreSQL migration/race verification remain with the reviewer.
-The owner's database has not been accessed; real-database deployment is a separate R3 gate.
+Historical committed evidence (MP-PROFILE-001, checkpoint rows of 2026-12-09) records that, under separate owner R3 approvals, the migration
+`20261208190427_EnergyProfiles` was applied to the owner's local PostgreSQL 17.2 database `mixpilot` after a verified backup. The current state of that
+database has not been verified since that date; no agent connects to, inspects, migrates or backs it up without a separate explicit owner approval, and any
+further real-database change remains a separate R3 gate.
 Rolling back EnergyProfiles deletes profiles and requires a recovery plan preserving them.
 
 Alternative journeys preview three owner-scoped drafts without saving. A chosen variant is saved

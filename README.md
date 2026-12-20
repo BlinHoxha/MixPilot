@@ -2,6 +2,8 @@
 
 Personal music-library management and deterministic DJ set planning, built on the sibling **Framework** repository. This is the first backend increment of the AI DJ Multi-Source platform. The React web app and Expo mobile preview live in the sibling `MixPilot.Frontend` repository.
 
+Release scope and feature freeze for v0.1 (a local, single-user release candidate): see [docs/release-v0.1-scope.md](docs/release-v0.1-scope.md).
+
 ## Included
 
 - ASP.NET Core API with versioned `/api/v1` routes and generated OpenAPI.
