@@ -87,35 +87,25 @@ To update either tested dependency, change `FRAMEWORK_REF` or `AI_FRAMEWORK_REF`
 
 ## Start locally
 
-1. Open `MixPilot.sln` in Visual Studio and set **MixPilot.Api** as the startup project.
-2. Start PostgreSQL. If Docker is installed, from the repository root run:
+> **WARNING: the repository's defaults can reach an existing database.**
+> The Development configuration (`src/MixPilot.Api/appsettings.Development.json`) and the EF design-time fallback point at `localhost:5432`, database `mixpilot`. Running the API from Visual Studio (F5) or with a plain `dotnet run`, and any `dotnet ef` command without an explicit connection, acts on whatever PostgreSQL answers there.
 
-   ```powershell
-   docker compose up -d postgres
-   ```
+**Follow [docs/local-setup.md](docs/local-setup.md).** It is the authoritative local installation guide: a dedicated PostgreSQL 17 cluster, a connection that is verified before use, and `scripts/Start-Local.ps1`, which applies migrations only to that verified target.
 
-3. Restore the repository-local EF tool and apply the migration:
+- Do not run `dotnet ef database update` yourself. The guide applies migrations with `Start-Local.ps1 -ApplyMigrations`, after checking the target.
+- Visual Studio F5 and a plain `dotnet run` do **not** use the guide's database. `MIXPILOT_LOCAL_CONNECTION` does not affect them; the API reads `ConnectionStrings__MixPilot`.
+- `compose.yaml` publishes port 5432 with database `mixpilot`. It is not compatible with the local-operations scripts and is not part of the supported setup.
+- With the API running, Swagger is at `http://localhost:5290/swagger`.
 
-   ```powershell
-   dotnet tool restore
-   dotnet ef database update --project src/MixPilot.Infrastructure --startup-project src/MixPilot.Api
-   ```
-
-4. Start the `http` launch profile:
-
-   ```powershell
-   dotnet run --project src/MixPilot.Api --launch-profile http
-   ```
-
-5. Open `http://localhost:5290/swagger`.
-
-The Development configuration targets `localhost:5432`, database/user `mixpilot`, password `mixpilot_dev`. These are local demo credentials. Bindings in compose and the launch profile are local-only. Supply `ConnectionStrings__MixPilot` to use another database. Migrations are explicit; the API does not automatically mutate the database on startup.
+The API does not apply migrations on startup.
 
 The Development profile signs every request in as one demo user. Never expose it as a multi-user service. To use real identity, disable `Authentication__UseDevelopmentIdentity` and configure `Authentication__Authority` and `Authentication__Audience`. The authority must use HTTPS and issue `iss` and `sub` claims. Registration, password management and OIDC web/mobile flows belong to the selected identity provider and future clients.
 
 ## Try the first product loop
 
-With the API running:
+> **These steps write data into whichever database the running API uses.** `Import-SampleLibrary.ps1` adds sample tracks through the API at `-BaseUrl` (default `http://localhost:5290`), and generating or editing sets saves them. Neither can tell which database is behind that address. Continue only if you started the API as described in [docs/local-setup.md](docs/local-setup.md), with a database you are willing to fill with sample data.
+
+With that API running:
 
 ```powershell
 ./scripts/Import-SampleLibrary.ps1

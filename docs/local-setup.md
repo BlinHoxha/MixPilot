@@ -5,7 +5,7 @@ For one user on one Windows machine. This is not a hosted or multi-user deployme
 ## Read this first
 
 > **Port `5432` and the database name `mixpilot` are rejected.** The scripts refuse them and there is no switch that changes this.
-> **The repository's `compose.yaml` is therefore not supported:** it publishes PostgreSQL on port 5432 with a database named `mixpilot`. The `docker compose` and `dotnet ef database update` steps in `README.md` are not the supported path either.
+> **The repository's `compose.yaml` is therefore not supported:** it publishes PostgreSQL on port 5432 with a database named `mixpilot`. Docker Compose, Visual Studio F5 and a plain `dotnet run` or `dotnet ef` are not supported ways to start or migrate.
 
 - `src/MixPilot.Api/appsettings.Development.json` and the fallback used by `dotnet ef` point at `localhost:5432`, database `mixpilot`. A plain `dotnet ef database update` or `dotnet run` acts on whatever is there.
 - **A port or a database name does not show who owns a database or that its data is disposable.** The scripts check that the server which answers is the cluster you identified.
@@ -166,7 +166,7 @@ Health:
 (Invoke-WebRequest -UseBasicParsing http://localhost:5290/health/ready).StatusCode
 ```
 
-`/health/ready` means the database is reachable with no pending migration. `/health/live` checks nothing beyond the process.
+`/health/ready` means the database is reachable with no pending migration. `/health/live` checks nothing beyond the process. A `200` shows that *something* on port 5290 answers, not that it is the process you just started.
 
 Stop the API:
 
@@ -179,20 +179,34 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\Start-Local.ps1 -Sto
 
 `Start-Local.ps1` does not capture the API's log. To see it, run the API yourself. The API reads `ConnectionStrings__MixPilot`. It does **not** read `MIXPILOT_LOCAL_CONNECTION`, and without the former it uses the Development default, `localhost:5432`, database `mixpilot`. Never type `dotnet run` on its own.
 
-With `MIXPILOT_LOCAL_CONNECTION` and `$SystemIdentifier` set as above and no API running, paste this whole block. It starts the API only if the target was verified first:
+**Port 5290 must be free first.** An API that is already running keeps answering on that address, possibly from another database, while a new one fails to start. This only lists what listens there; it changes nothing:
+
+```powershell
+Get-NetTCPConnection -LocalPort 5290 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Get-Process -Id $_.OwningProcess | Select-Object Id, ProcessName, StartTime }
+```
+
+No output means the port is free. Otherwise find out what is listed before doing anything: end an API started by `Start-Local.ps1` with `Start-Local.ps1 -Stop`, and one you started in another window with Ctrl+C in that window. If you do not know what it is, leave it running and do not start a second API. Never end a process you did not start.
+
+With `MIXPILOT_LOCAL_CONNECTION` and `$SystemIdentifier` set as above, paste this whole block. It starts the API only if the target was verified and the port is free:
 
 <!-- run: manual -->
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\Start-Local.ps1 -NoStart -ExpectedSystemIdentifier $SystemIdentifier
-if ($LASTEXITCODE -eq 0 -and $env:MIXPILOT_LOCAL_CONNECTION) {
+if ($LASTEXITCODE -ne 0 -or -not $env:MIXPILOT_LOCAL_CONNECTION) {
+    Write-Warning 'The target was not verified: the API was not started.'
+} elseif (@([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners() | Where-Object { $_.Port -eq 5290 }).Count) {
+    Write-Warning 'Port 5290 is already in use: the API was not started. See what is listening before doing anything.'
+} else {
     Get-ChildItem Env: | Where-Object { $_.Name -match 'ConnectionStrings|CONNSTR_' } | ForEach-Object { Remove-Item "Env:$($_.Name)" }
     $env:ConnectionStrings__MixPilot = $env:MIXPILOT_LOCAL_CONNECTION
     try { dotnet run --project src/MixPilot.Api --launch-profile http }
     finally { Remove-Item Env:ConnectionStrings__MixPilot }
-} else { Write-Warning 'The target was not verified: the API was not started.' }
+}
 ```
 
-The password stays in the environment of this session and of the API; it is not on a command line. Stop the API with Ctrl+C. Status: rehearsed with the API started in the background instead of in the foreground.
+Your API is running only if its own window reports that it is listening on `http://localhost:5290`. If it reports that the address is already in use, it did not start, even if a health request still answers.
+
+The password stays in the environment of this session and of the API; it is not on a command line. Stop the API with Ctrl+C. Status: the block without the port check was rehearsed with the API started in the background; the port check was tested with a stand-in listener and no database.
 
 ### Migrations
 
@@ -273,7 +287,7 @@ Remove-Item Env:PGPASSWORD, Env:MIXPILOT_LOCAL_CONNECTION -ErrorAction SilentlyC
 | `migration(s) are pending` | Add `-ApplyMigrations`, after a backup if the database holds data. |
 | `does not know` / `not a prefix` | The database does not match this checkout. Do not force it. |
 | `belongs to something else` | Use a new, empty database. |
-| `already listens on port` | Another program uses port 5290; stop it yourself. |
+| `already listens on port` | Another program uses port 5290. Identify it first (section 6, "Running the API by hand"); end it only if you started it. |
 | `did not become ready` | Run `-Stop`, then use "Running the API by hand" (section 6) to read its log. Do not type `dotnet run` on its own. |
 | `already exists. Restore only creates` | Choose a database name that does not exist. |
 | `the backup folder is not private` | Fix the folder's permissions. |
