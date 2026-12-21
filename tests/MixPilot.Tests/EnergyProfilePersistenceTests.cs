@@ -17,7 +17,7 @@ public sealed class EnergyProfilePersistenceTests
     [Fact]
     public void Migration_has_only_the_approved_table_and_indexes()
     {
-        using var db = new DesignTimeFactory().CreateDbContext([]);
+        using var db = DesignTimeFactory.Create("Host=design-time.invalid;Port=1;Database=design-time-only;Username=design-time");
         var assembly = db.GetService<IMigrationsAssembly>();
         var migration = assembly.CreateMigration(assembly.Migrations.Single(m => m.Key.EndsWith("_EnergyProfiles", StringComparison.Ordinal)).Value,
             db.Database.ProviderName!);

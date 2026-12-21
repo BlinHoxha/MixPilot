@@ -32,10 +32,32 @@ public sealed class PersistenceTests
         Assert.Equal("revision_conflict", (await Assert.ThrowsAsync<RuleViolation>(() => new TrackRepository(second, NullLogger<TrackRepository>.Instance).SaveChanges(default))).Code);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("\t\r\n")]
+    public void Design_time_factory_requires_an_explicit_connection(string? connection)
+    {
+        var error = Assert.Throws<InvalidOperationException>(() => DesignTimeFactory.Create(connection));
+        Assert.Contains(DesignTimeFactory.ConnectionVariable, error.Message);
+        Assert.DoesNotContain("localhost", error.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("5432", error.Message);
+    }
+
+    [Fact]
+    public void Design_time_factory_uses_the_supplied_connection_without_connecting()
+    {
+        using var db = DesignTimeFactory.Create("Host=design-time.invalid;Port=1;Database=design-time-only;Username=design-time");
+        string connection = db.Database.GetConnectionString()!;
+        Assert.Contains("design-time.invalid", connection);
+        Assert.DoesNotContain("5432", connection);
+    }
+
     [Fact]
     public void PostgreSql_migration_generates_schema_without_a_server()
     {
-        using var db = new DesignTimeFactory().CreateDbContext([]);
+        using var db = DesignTimeFactory.Create("Host=design-time.invalid;Port=1;Database=design-time-only;Username=design-time");
         Assert.Equal(6, db.Database.GetMigrations().Count());
         string script = db.GetService<IMigrator>().GenerateScript(options: MigrationsSqlGenerationOptions.Idempotent);
         Assert.Contains("CREATE TABLE \"Tracks\"", script);
