@@ -4,6 +4,8 @@ Personal music-library management and deterministic DJ set planning, built on th
 
 Release scope and feature freeze for v0.1 (a local, single-user release candidate): see [docs/release-v0.1-scope.md](docs/release-v0.1-scope.md).
 
+Mandatory manual release-candidate check of the .NET 10 runtime, published artifacts and the retained NU1903 warning (not enforced by CI): see [docs/security-runtime-gate.md](docs/security-runtime-gate.md).
+
 ## Included
 
 - ASP.NET Core API with versioned `/api/v1` routes and generated OpenAPI.
