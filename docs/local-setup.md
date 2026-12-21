@@ -9,7 +9,8 @@ For one user on one Windows machine. This is not a hosted or multi-user deployme
 
 - `src/MixPilot.Api/appsettings.Development.json` and the fallback used by `dotnet ef` point at `localhost:5432`, database `mixpilot`. A plain `dotnet ef database update` or `dotnet run` acts on whatever is there.
 - **A port or a database name does not show who owns a database or that its data is disposable.** The scripts check that the server which answers is the cluster you identified.
-- **Restore only creates a new database.** It never drops, replaces or writes into an existing one.
+- **Restore only creates a new database.** The script's own commands never drop, replace or write into an existing one.
+- **Restore only backups you created yourself.** Restoring runs the archive's SQL with your database role's privileges, and a manipulated archive could harm other databases that role owns (section 8).
 - **Restoring does not switch the application over.** You change the connection yourself (section 8).
 - **Backups are not encrypted.**
 - **Stop application writes while you back up.**
@@ -174,7 +175,24 @@ Stop the API:
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\Start-Local.ps1 -Stop
 ```
 
-The API's log is not captured. To see it, run `dotnet run --project src/MixPilot.Api --launch-profile http` yourself with `$env:ConnectionStrings__MixPilot` set to the same connection (not validated as written).
+#### Running the API by hand
+
+`Start-Local.ps1` does not capture the API's log. To see it, run the API yourself. The API reads `ConnectionStrings__MixPilot`. It does **not** read `MIXPILOT_LOCAL_CONNECTION`, and without the former it uses the Development default, `localhost:5432`, database `mixpilot`. Never type `dotnet run` on its own.
+
+With `MIXPILOT_LOCAL_CONNECTION` and `$SystemIdentifier` set as above and no API running, paste this whole block. It starts the API only if the target was verified first:
+
+<!-- run: manual -->
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\Start-Local.ps1 -NoStart -ExpectedSystemIdentifier $SystemIdentifier
+if ($LASTEXITCODE -eq 0 -and $env:MIXPILOT_LOCAL_CONNECTION) {
+    Get-ChildItem Env: | Where-Object { $_.Name -match 'ConnectionStrings|CONNSTR_' } | ForEach-Object { Remove-Item "Env:$($_.Name)" }
+    $env:ConnectionStrings__MixPilot = $env:MIXPILOT_LOCAL_CONNECTION
+    try { dotnet run --project src/MixPilot.Api --launch-profile http }
+    finally { Remove-Item Env:ConnectionStrings__MixPilot }
+} else { Write-Warning 'The target was not verified: the API was not started.' }
+```
+
+The password stays in the environment of this session and of the API; it is not on a command line. Stop the API with Ctrl+C. Status: rehearsed with the API started in the background instead of in the foreground.
 
 ### Migrations
 
@@ -202,11 +220,19 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\Backup-Database.ps1 
 
 Each backup is three files: `.dump`, `.dump.sha256` and `.dump.tables.json`. Keep them together.
 
+Also keep a further protected copy that neither the API nor the database role can write to, for example on a drive you disconnect afterwards. Permissions on the same Windows account do not separate the API from your files.
+
 `$Backups` is the standard folder, `%LOCALAPPDATA%\MixPilot\backups`. A new folder is restricted to you, SYSTEM and Administrators. A folder that grants anyone else access is refused, as is one inside a Git repository or the PostgreSQL data folder, behind a junction or symbolic link, or on a network or substituted drive. **The dumps are not encrypted.** Nothing is deleted automatically.
 
 The rehearsal used a temporary folder in place of the standard one, so whether an already existing standard folder passes the permission check is not validated.
 
 ## 8. Restore into a new database
+
+> **Trusted backups only.**
+> - Restoring executes what the archive contains, with the privileges of the PostgreSQL role you name. `mixpilot_app` owns your databases and may create databases.
+> - A manipulated or untrusted archive can alter or delete objects, data and whole databases that role owns, including the database you backed up. The script issues no such command itself, but it cannot make the archive's SQL harmless.
+> - The checksums detect accidental damage. They are not proof of where a backup came from or that nobody changed it: whoever can change the archive can change the checksums too.
+> - Restore only backups you created with these scripts and kept under your control. **Do not restore a downloaded, received or otherwise untrusted archive.**
 
 <!-- run: restore -->
 ```powershell
@@ -214,7 +240,7 @@ $Dump = (Get-ChildItem -LiteralPath $Backups -Filter 'mixpilot_local-*.dump' | S
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\Restore-Database.ps1 -BackupFile $Dump -TargetDatabase mixpilot_restored -Port 55442 -User mixpilot_app -ExpectedSystemIdentifier $SystemIdentifier
 ```
 
-The target must not exist, not even empty. The script checks the SHA-256 and manifest, creates the database, restores and compares the migration list and every table. If it fails it exits nonzero; a database it created is then incomplete, so do not use it. It never removes a database. Source and backup files are not changed.
+The target must not exist, not even empty. The script checks the SHA-256 and manifest, creates the database, restores and compares the migration list and every table. If it fails it exits nonzero; a database it created is then incomplete, so do not use it. It never removes a database. The script itself does not change the source database or the backup files.
 
 **Cutover is manual.** After `RESTORE OK`, with the API stopped, point the connection at the new database and start without applying migrations:
 
@@ -225,8 +251,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\Start-Local.ps1 -Exp
 ```
 
 Check your data in the application and keep the old database until you are satisfied. The environment variable lasts only for this session: in later sessions, set the name of the database you now use.
-
-The checksums detect damage, not authorship. Restoring runs what the file contains: restore only files you made and that nobody else could change.
 
 When you are done:
 
@@ -250,7 +274,7 @@ Remove-Item Env:PGPASSWORD, Env:MIXPILOT_LOCAL_CONNECTION -ErrorAction SilentlyC
 | `does not know` / `not a prefix` | The database does not match this checkout. Do not force it. |
 | `belongs to something else` | Use a new, empty database. |
 | `already listens on port` | Another program uses port 5290; stop it yourself. |
-| `did not become ready` | Run `-Stop`, then run the API by hand to read its log. |
+| `did not become ready` | Run `-Stop`, then use "Running the API by hand" (section 6) to read its log. Do not type `dotnet run` on its own. |
 | `already exists. Restore only creates` | Choose a database name that does not exist. |
 | `the backup folder is not private` | Fix the folder's permissions. |
 

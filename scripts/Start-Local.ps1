@@ -212,7 +212,7 @@ try {
         if ($ready -eq 200 -or ($null -ne $process -and $process.HasExited)) { break }
         Start-Sleep -Seconds 2
     }
-    if ($ready -ne 200) { Stop-Local "the API did not become ready (last /health/ready status $ready). Run with -Stop, then 'dotnet run --project src/MixPilot.Api' with this connection to see its log." }
+    if ($ready -ne 200) { Stop-Local "the API did not become ready (last /health/ready status $ready). Run with -Stop, then follow 'Running the API by hand' in docs/local-setup.md. The API reads ConnectionStrings__MixPilot, not MIXPILOT_LOCAL_CONNECTION; without it the Development default is used (localhost:5432, database mixpilot)." }
     # positive evidence of the effective target: the running API's own connections are on the verified server
     if ($application -notmatch '^mixpilot-local-[0-9a-f]{32}$') { Stop-Local 'the state file is damaged; run -Stop first.' }
     $sessions = [int](@(Invoke-Sql "select count(*) from pg_stat_activity where datname = current_database() and application_name = '$application';")[0])

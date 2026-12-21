@@ -18,11 +18,19 @@ Library import, set building and approval, curve editing, energy profiles and Re
 
 One configuration: a dedicated PostgreSQL 17 cluster on `127.0.0.1:55442`, database `mixpilot_local`, user `mixpilot_app`, with the cluster's system identifier required by the operation scripts. See `docs/local-setup.md`.
 
+## Backups: trusted only
+
+- Restore only backups you created with these scripts and kept under your control. Downloaded or externally supplied archives are not allowed.
+- Restoring executes the archive's SQL with the privileges of the configured PostgreSQL role. A manipulated archive may affect any database or object that role can access.
+- The checksums are not proof of authenticity, and the script cannot guarantee that the SQL in an archive is harmless.
+- Backups are not encrypted.
+- The script's own operations do not replace an existing database.
+
 ## Limitations
 
 - **Port 5432 and a database named `mixpilot` are rejected.**
 - **The repository's `compose.yaml` (port 5432) is not compatible** and is not a supported path.
-- Restore is non-destructive: it only creates a new database. Restoring does not switch the application's configuration.
+- The restore script only creates a new database. Restoring does not switch the application's configuration.
 - Backups are not encrypted and are not scheduled or deleted automatically.
 - Stop application writes while backing up.
 - A port or database name does not establish who owns a database.

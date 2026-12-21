@@ -5,8 +5,14 @@
 .DESCRIPTION
   WARNING: port 5432 and the database name 'mixpilot' may be your existing database; both are refused.
 
-  This script only creates. It never drops, replaces or writes into an existing database, and there is no switch that
-  makes it do so. Switching the application to the restored database is a separate manual step.
+  WARNING: restoring runs the SQL stored in the archive with the privileges of the PostgreSQL role you name (-User). A
+  manipulated or untrusted archive can alter or delete anything that role may: objects, data and whole databases it
+  owns, including the source database. Nothing here contains or checks that SQL, and the checksums do not authenticate
+  the archive or its origin. Restore only backups you created with Backup-Database.ps1 and kept under your control.
+  Restoring a downloaded or externally supplied archive is not allowed in v0.1.
+
+  This script's own commands only create. They never drop, replace or write into an existing database, and there is no
+  switch that makes them do so. Switching the application to the restored database is a separate manual step.
 
   Order of work, each step a clear failure before the next one runs:
     1. Port 5432, a target named 'mixpilot' and system database names are refused. The host is always 127.0.0.1.
@@ -17,9 +23,8 @@
        empty database.
     4. createdb, then pg_restore --no-owner --no-privileges --exit-on-error.
     5. Migration list, row count and content digest of every table are compared with the manifest.
-  A failed restore exits nonzero and leaves the new, incomplete database for you to inspect and remove. The source
-  database and the backup files are never changed. Restore only backups you made: the checksums detect damage, they do
-  not prove who wrote a backup. The password comes from PGPASSWORD or PGPASSFILE only.
+  A failed restore exits nonzero and leaves the new, incomplete database for you to inspect and remove. The script
+  itself does not change the source database or the backup files. The password comes from PGPASSWORD or PGPASSFILE only.
 
   Exit codes: 0 restored and verified; 1 refused or failed; 2 unexpected error.
 
@@ -98,11 +103,12 @@ try {
     if ($TargetDatabase -ieq $manifest.sourceDatabase) { Stop-Restore "the target has the name of the source database ('$($manifest.sourceDatabase)'); restore into a differently named database." }
 
     # ---- 4. create and restore --------------------------------------------------------------------------------------
+    Write-Output "WARNING: the SQL in this archive now runs with the privileges of role '$User'. Restore only a backup you created and kept under your control."
     & $createdb -w -h $DatabaseHost -p $Port -U $User -T template0 -E UTF8 $TargetDatabase
     if ($LASTEXITCODE -ne 0) { Stop-Restore "the database '$TargetDatabase' could not be created; nothing was restored." }
     & $pgRestore -w --no-owner --no-privileges --exit-on-error -h $DatabaseHost -p $Port -U $User -d $TargetDatabase $dump
     if ($LASTEXITCODE -ne 0) {
-        Write-Output "RESTORE FAILED: pg_restore stopped. The new database '$TargetDatabase', created by this run, is incomplete: do not use it. This script never drops a database; the source and the backup are unchanged."
+        Write-Output "RESTORE FAILED: pg_restore stopped. The new database '$TargetDatabase', created by this run, is incomplete: do not use it. The script itself changed neither the source database nor the backup; SQL from an untrusted archive is not contained."
         exit 1
     }
 
