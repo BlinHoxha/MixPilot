@@ -42,6 +42,40 @@ jobs:
         env:
           # Design-time tooling needs an explicit connection. This placeholder never resolves and the check does not connect.
           ConnectionStrings__MixPilot: "Host=design-time.invalid;Port=1;Database=design-time-only;Username=design-time"
+      - name: EF design-time guard (a missing connection must fail closed)
+        shell: bash
+        run: |
+          # The factory must reject a missing, empty or whitespace-only ConnectionStrings__MixPilot before any connection.
+          # Offline EF command only: it never opens a database connection and never migrates.
+          expected='EF design-time tooling needs an explicit database connection'
+          failed=0
+          check() {
+            label="$1"; shift
+            set +e
+            output="$(env -u ConnectionStrings__MixPilot -u CUSTOMCONNSTR_MixPilot -u POSTGRESQLCONNSTR_MixPilot "$@" \
+              dotnet ef migrations has-pending-model-changes --project src/MixPilot.Infrastructure --startup-project src/MixPilot.Api --configuration Release --no-build 2>&1)"
+            code=$?
+            set -e
+            if [ "$code" -eq 0 ]; then
+              echo "::error::[$label] the EF command succeeded: a missing connection was accepted"; failed=1; return
+            fi
+            for needle in "$expected" "ConnectionStrings__MixPilot" "There is no default" "nothing was contacted"; do
+              case "$output" in
+                *"$needle"*) ;;
+                *) echo "::error::[$label] exit $code, but the expected diagnostic is missing or incomplete: $needle"; echo "$output" | head -n 20; failed=1; return ;;
+              esac
+            done
+            for forbidden in localhost 5432 mixpilot_dev "Host=" "Username=" "Password=" "tcp://" "No changes have been made" "Changes have been made"; do
+              case "$output" in
+                *"$forbidden"*) echo "::error::[$label] the output contains a forbidden token: $forbidden"; failed=1; return ;;
+              esac
+            done
+            echo "[$label] failed closed as required (exit $code)"
+          }
+          check unset
+          check empty "ConnectionStrings__MixPilot="
+          check whitespace "ConnectionStrings__MixPilot=   "
+          [ "$failed" -eq 0 ]
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
