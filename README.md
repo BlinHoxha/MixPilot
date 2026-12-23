@@ -87,14 +87,14 @@ To update either tested dependency, change `FRAMEWORK_REF` or `AI_FRAMEWORK_REF`
 
 ## Start locally
 
-> **WARNING: the repository's defaults can reach an existing database.**
-> The Development configuration (`src/MixPilot.Api/appsettings.Development.json`) and the EF design-time fallback point at `localhost:5432`, database `mixpilot`. Running the API from Visual Studio (F5) or with a plain `dotnet run`, and any `dotnet ef` command without an explicit connection, acts on whatever PostgreSQL answers there.
+> **WARNING: port 5432 and a database named `mixpilot` may be your existing database.**
+> The repository no longer contains a default connection string. The API (Visual Studio F5 or `dotnet run`) stops at startup unless `ConnectionStrings__MixPilot` (in Development, alternatively a `dotnet user-secrets` value) names a database explicitly, and `dotnet ef` refuses to run unless the environment variable `ConnectionStrings__MixPilot` does. Whatever you name there is what they act on: never point them at a database you do not intend to change.
 
 **Follow [docs/local-setup.md](docs/local-setup.md).** It is the authoritative local installation guide: a dedicated PostgreSQL 17 cluster, a connection that is verified before use, and `scripts/Start-Local.ps1`, which applies migrations only to that verified target.
 
 - Do not run `dotnet ef database update` yourself. The guide applies migrations with `Start-Local.ps1 -ApplyMigrations`, after checking the target.
-- Visual Studio F5 and a plain `dotnet run` do **not** use the guide's database. `MIXPILOT_LOCAL_CONNECTION` does not affect them; the API reads `ConnectionStrings__MixPilot`.
-- `compose.yaml` publishes port 5432 with database `mixpilot`. It is not compatible with the local-operations scripts and is not part of the supported setup.
+- Visual Studio F5 and a plain `dotnet run` do **not** use the guide's database unless you set `ConnectionStrings__MixPilot` yourself; `MIXPILOT_LOCAL_CONNECTION` does not affect them. Without an explicit, valid value the API stops at startup with "Database configuration is invalid" and uses no default. In Development a user secret can hold it (`dotnet user-secrets set "ConnectionStrings:MixPilot" "<connection string>" --project src/MixPilot.Api`); neither user secrets nor Visual Studio F5 have been verified.
+- `compose.yaml` is a local-development example with no committed password: set `MIXPILOT_DEV_POSTGRES_PASSWORD` first; it binds `127.0.0.1`, port 55436 by default, with database and user `mixpilot_dev`. It has not been validated with Docker Compose or with the local-operations scripts and is not part of the supported setup.
 - With the API running, Swagger is at `http://localhost:5290/swagger`.
 
 The API does not apply migrations on startup.

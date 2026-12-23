@@ -3,8 +3,8 @@
   Checks the prerequisites and starts the local MixPilot API (task MP-REL-006).
 
 .DESCRIPTION
-  WARNING: port 5432, the connection string in appsettings.Development.json and the design-time default used by
-  'dotnet ef' all point at localhost:5432, database 'mixpilot'. That may be your existing database.
+  WARNING: port 5432 and a database named 'mixpilot' may be your existing database. The repository has no default
+  connection: the API and 'dotnet ef' need an explicit ConnectionStrings__MixPilot and stop without it.
 
   The connection is read from the environment variable MIXPILOT_LOCAL_CONNECTION in exactly this form (these five keys
   only, no quotes, no duplicates):
@@ -172,7 +172,7 @@ try {
     if ($pending.Count -gt 0) {
         if (-not $ApplyMigrations) { Stop-Local "$($pending.Count) migration(s) are pending (next: $($pending[0])). Run again with -ApplyMigrations to apply them to this database." }
         # Both ways of naming the target are set to the same database: the design-time factory reads the environment
-        # variable (its fallback is localhost:5432), and --connection names it explicitly. The password stays in the environment.
+        # variable (it has no fallback and fails closed without it), and --connection names it explicitly. The password stays in the environment.
         $env:ConnectionStrings__MixPilot = $connection
         Push-Location $repository
         try {
@@ -212,7 +212,7 @@ try {
         if ($ready -eq 200 -or ($null -ne $process -and $process.HasExited)) { break }
         Start-Sleep -Seconds 2
     }
-    if ($ready -ne 200) { Stop-Local "the API did not become ready (last /health/ready status $ready). Run with -Stop, then follow 'Running the API by hand' in docs/local-setup.md. The API reads ConnectionStrings__MixPilot, not MIXPILOT_LOCAL_CONNECTION; without it the Development default is used (localhost:5432, database mixpilot)." }
+    if ($ready -ne 200) { Stop-Local "the API did not become ready (last /health/ready status $ready). Run with -Stop, then follow 'Running the API by hand' in docs/local-setup.md. The API reads ConnectionStrings__MixPilot, not MIXPILOT_LOCAL_CONNECTION; without it the API stops at startup because there is no default connection." }
     # positive evidence of the effective target: the running API's own connections are on the verified server
     if ($application -notmatch '^mixpilot-local-[0-9a-f]{32}$') { Stop-Local 'the state file is damaged; run -Stop first.' }
     $sessions = [int](@(Invoke-Sql "select count(*) from pg_stat_activity where datname = current_database() and application_name = '$application';")[0])

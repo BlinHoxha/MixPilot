@@ -3,8 +3,8 @@
   DJ acceptance kit for MixPilot v0.1 (task MP-REL-007, Part A): technical acceptance machinery and evidence.
 
 .DESCRIPTION
-  WARNING: port 5432, the connection string in appsettings.Development.json and the design-time default used by
-  'dotnet ef' may point at your existing database. This script never uses them. A live run creates its OWN PostgreSQL
+  WARNING: port 5432, a database named 'mixpilot' and any ConnectionStrings__MixPilot already set in your environment
+  may point at your existing database. This script never uses them. A live run creates its OWN PostgreSQL
   cluster in a new, uniquely named folder, binds 127.0.0.1 on a random port (never 5432), uses a database that is never
   called 'mixpilot' and random credentials that exist only in memory, proves before every step that writes that the
   server that answers is the cluster it created, and starts the API ONLY through scripts\Start-Local.ps1 (which runs the

@@ -3,7 +3,7 @@
   Rehearses start, migrations, backup and restore on a PostgreSQL cluster that this run creates (task MP-REL-006).
 
 .DESCRIPTION
-  WARNING: port 5432 and the default connection of 'dotnet ef' may be your existing database. This drill never uses
+  WARNING: port 5432 and any ConnectionStrings__MixPilot already set in your environment may be your existing database. This drill never uses
   them: it runs initdb in a new folder, binds 127.0.0.1 on a random port, uses random credentials and, before every
   step that writes, proves that the server answering is that cluster (cluster name, data directory, port, system
   identifier and listen address). If the proof fails, the drill stops.

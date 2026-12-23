@@ -5,9 +5,9 @@ For one user on one Windows machine. This is not a hosted or multi-user deployme
 ## Read this first
 
 > **Port `5432` and the database name `mixpilot` are rejected.** The scripts refuse them and there is no switch that changes this.
-> **The repository's `compose.yaml` is therefore not supported:** it publishes PostgreSQL on port 5432 with a database named `mixpilot`. Docker Compose, Visual Studio F5 and a plain `dotnet run` or `dotnet ef` are not supported ways to start or migrate.
+> **The repository's `compose.yaml` is not part of the supported setup:** it is a development example (password from `MIXPILOT_DEV_POSTGRES_PASSWORD`, `127.0.0.1` port 55436 by default, database `mixpilot_dev`) that has not been validated with Docker Compose or with these scripts. Docker Compose, Visual Studio F5 and a plain `dotnet run` or `dotnet ef` are not supported ways to start or migrate.
 
-- `src/MixPilot.Api/appsettings.Development.json` and the fallback used by `dotnet ef` point at `localhost:5432`, database `mixpilot`. A plain `dotnet ef database update` or `dotnet run` acts on whatever is there.
+- The repository holds no default connection: `appsettings.Development.json` has no connection string, the API stops at startup without `ConnectionStrings__MixPilot`, and `dotnet ef` refuses to run without it. Whatever you set there is what a plain `dotnet ef database update` or `dotnet run` acts on, so never run them against a database you have not verified.
 - **A port or a database name does not show who owns a database or that its data is disposable.** The scripts check that the server which answers is the cluster you identified.
 - **Restore only creates a new database.** The script's own commands never drop, replace or write into an existing one.
 - **Restore only backups you created yourself.** Restoring runs the archive's SQL with your database role's privileges, and a manipulated archive could harm other databases that role owns (section 8).
@@ -177,7 +177,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\Start-Local.ps1 -Sto
 
 #### Running the API by hand
 
-`Start-Local.ps1` does not capture the API's log. To see it, run the API yourself. The API reads `ConnectionStrings__MixPilot`. It does **not** read `MIXPILOT_LOCAL_CONNECTION`, and without the former it uses the Development default, `localhost:5432`, database `mixpilot`. Never type `dotnet run` on its own.
+`Start-Local.ps1` does not capture the API's log. To see it, run the API yourself. The API reads `ConnectionStrings__MixPilot`. It does **not** read `MIXPILOT_LOCAL_CONNECTION`, and without the former the API stops at startup because there is no default connection. Never type `dotnet run` on its own.
 
 **Port 5290 must be free first.** An API that is already running keeps answering on that address, possibly from another database, while a new one fails to start. This only lists what listens there; it changes nothing:
 

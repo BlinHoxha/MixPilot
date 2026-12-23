@@ -29,7 +29,8 @@ One configuration: a dedicated PostgreSQL 17 cluster on `127.0.0.1:55442`, datab
 ## Limitations
 
 - **Port 5432 and a database named `mixpilot` are rejected.**
-- **The repository's `compose.yaml` (port 5432) is not compatible** and is not a supported path.
+- **The repository's `compose.yaml` is a development example only** (no committed password, `127.0.0.1` port 55436 by default, database `mixpilot_dev`); it is not validated with these scripts and is not a supported path.
+- The repository holds no default database connection: the API and `dotnet ef` need an explicit `ConnectionStrings__MixPilot` (MP-SEC-008). Visual Studio F5 and `dotnet user-secrets` are not verified.
 - The restore script only creates a new database. Restoring does not switch the application's configuration.
 - Backups are not encrypted and are not scheduled or deleted automatically.
 - Stop application writes while backing up.
