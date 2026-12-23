@@ -1,0 +1,97 @@
+{
+  "schema": "mixpilot-dj-acceptance-scenarios/1",
+  "task": "MP-REL-007",
+  "note": "Technical acceptance setup only. Nothing in this file proves musical quality. Request bodies use the documented SetRequirementsRequest shape of the backend API (docs/api-contract.md, docs/openapi.json). Genre labels and BPM ranges must match the library that is loaded; the runner checks every scenario with POST /api/v1/sets/eligibility before any set is generated.",
+  "seed": 20261222,
+  "dataset": {
+    "uniqueRecords": 360,
+    "totalCsvRows": 364,
+    "families": [
+      { "genre": "House", "records": 120, "bpmMin": 116, "bpmMax": 128 },
+      { "genre": "Tech House", "records": 120, "bpmMin": 119, "bpmMax": 130 },
+      { "genre": "Techno", "records": 120, "bpmMin": 124, "bpmMax": 136 }
+    ],
+    "duplicateRecords": 4,
+    "missingKeyRecords": 12,
+    "missingEnergyRecords": 12,
+    "durationSecondsMin": 240,
+    "durationSecondsMax": 300
+  },
+  "windowSeconds": { "min": 2700, "max": 3600 },
+  "scenarios": [
+    {
+      "id": "A",
+      "name": "Progressive energy build (about 50 minutes)",
+      "requirements": {
+        "durationSeconds": 2880,
+        "minBpm": 118, "maxBpm": 126,
+        "genre": "House",
+        "energyCurve": "gradualBuild",
+        "mode": "planning",
+        "territory": "HU",
+        "excludedTrackIds": []
+      }
+    },
+    {
+      "id": "B",
+      "name": "Balanced club journey (about 55 minutes)",
+      "requirements": {
+        "durationSeconds": 3180,
+        "minBpm": 120, "maxBpm": 128,
+        "genre": "Tech House",
+        "energyCurve": "wave",
+        "mode": "planning",
+        "territory": "HU",
+        "excludedTrackIds": []
+      }
+    },
+    {
+      "id": "C",
+      "name": "Higher-energy peak-time journey (about 58 minutes)",
+      "requirements": {
+        "durationSeconds": 3300,
+        "minBpm": 126, "maxBpm": 134,
+        "genre": "Techno",
+        "energyCurve": "peakAndCooldown",
+        "mode": "planning",
+        "territory": "HU",
+        "excludedTrackIds": []
+      }
+    }
+  ],
+  "rediscovery": {
+    "variedFactor": "requirements.rediscovery only: absent for OFF, present for ON",
+    "on": { "categories": ["neverUsed", "underused"], "scope": "eligible" },
+    "minimumScenariosApplied": 2
+  },
+  "historySeed": {
+    "purpose": "Saved sets created before any comparison so that Rediscovery has usage to read, with three deliberately different usage levels per family: habitually reused tracks (the family's scenario request saved twice with no exclusions, so the tracks an ordinary generation picks are in two saved sets and are not matched by neverUsed or underused), once-used tracks (four further sets per family that exclude every track already used, so each is in exactly one saved set: 'underused') and never-used tracks (everything else). The runner reads the usage counts back from GET /api/v1/insights/library/tracks and stops if they differ from this seed.",
+    "perFamily": 4,
+    "sets": [
+      { "kind": "habitual", "scenario": "A", "saves": 2 },
+      { "kind": "habitual", "scenario": "B", "saves": 2 },
+      { "kind": "habitual", "scenario": "C", "saves": 2 },
+      { "kind": "once", "family": "House",      "durationSeconds": 2700, "minBpm": 118, "maxBpm": 126, "energyCurve": "warmUp" },
+      { "kind": "once", "family": "House",      "durationSeconds": 2880, "minBpm": 118, "maxBpm": 126, "energyCurve": "wave" },
+      { "kind": "once", "family": "House",      "durationSeconds": 3180, "minBpm": 118, "maxBpm": 126, "energyCurve": "gradualBuild" },
+      { "kind": "once", "family": "House",      "durationSeconds": 3300, "minBpm": 118, "maxBpm": 126, "energyCurve": "highEnergy" },
+      { "kind": "once", "family": "Tech House", "durationSeconds": 2700, "minBpm": 120, "maxBpm": 128, "energyCurve": "gradualBuild" },
+      { "kind": "once", "family": "Tech House", "durationSeconds": 2880, "minBpm": 120, "maxBpm": 128, "energyCurve": "peakAndCooldown" },
+      { "kind": "once", "family": "Tech House", "durationSeconds": 3180, "minBpm": 120, "maxBpm": 128, "energyCurve": "warmUp" },
+      { "kind": "once", "family": "Tech House", "durationSeconds": 3300, "minBpm": 120, "maxBpm": 128, "energyCurve": "highEnergy" },
+      { "kind": "once", "family": "Techno",     "durationSeconds": 2700, "minBpm": 126, "maxBpm": 134, "energyCurve": "warmUp" },
+      { "kind": "once", "family": "Techno",     "durationSeconds": 2880, "minBpm": 126, "maxBpm": 134, "energyCurve": "wave" },
+      { "kind": "once", "family": "Techno",     "durationSeconds": 3180, "minBpm": 126, "maxBpm": 134, "energyCurve": "gradualBuild" },
+      { "kind": "once", "family": "Techno",     "durationSeconds": 3300, "minBpm": 126, "maxBpm": 134, "energyCurve": "highEnergy" }
+    ]
+  },  "orderOfOperations": [
+    "preflight, then a disposable cluster created by this run",
+    "API started only through scripts/Start-Local.ps1 with this run's connection",
+    "import the library and verify counts",
+    "seed the saved-set history in file order (habitual sets saved twice, then once-used sets), then read the usage counts back from the API and stop if they differ from the seed",
+    "preview every scenario with Rediscovery OFF and ON from the identical history, twice each, nothing saved; record per scenario the eligible and matching counts and the differences between ON and OFF",
+    "write the blinded listening playlists from the best draft of each preview",
+    "only then save the six sets (each saved set is set to its previewed tracks, because saving regenerates from the then-current history) and run the export and health checks",
+    "write the evidence manifest and hashes, then stop and delete only what this run created"
+  ]
+}
