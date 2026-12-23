@@ -79,9 +79,33 @@ public static class DependencyInjection
         services.AddSingleton<IDocumentProfileCatalog, SetDocumentProfileCatalog>();
         services.AddScoped<KnowledgeAnswerService>();
         services.AddScoped<ISetExplanationService, SetExplanationService>();
-        services.AddDbContext<MixPilotDbContext>(options => options.UseNpgsql(
-            configuration.GetConnectionString("MixPilot") ?? throw new InvalidOperationException("ConnectionStrings:MixPilot is required.")));
+        string connectionString = RequireDatabaseConnection(configuration);
+        services.AddDbContext<MixPilotDbContext>(options => options.UseNpgsql(connectionString));
         return services;
+    }
+
+    // Fail fast at composition time, before the host starts. This checks the configuration only: it parses the value
+    // and never opens a connection, so it does not prove the database is reachable (the readiness check does that).
+    // There is deliberately no default, and the value is never echoed, because it can contain a password.
+    private static string RequireDatabaseConnection(IConfiguration configuration)
+    {
+        const string invalid = "Database configuration is invalid: ConnectionStrings:MixPilot (environment variable " +
+            "ConnectionStrings__MixPilot, or `dotnet user-secrets` in Development) must be an explicit PostgreSQL " +
+            "connection string with a Host and a Database. There is no default. The value is not shown.";
+        string? value = configuration.GetConnectionString("MixPilot");
+        if (string.IsNullOrWhiteSpace(value)) throw new InvalidOperationException(invalid);
+        try
+        {
+            var builder = new Npgsql.NpgsqlConnectionStringBuilder(value);
+            if (string.IsNullOrWhiteSpace(builder.Host) || string.IsNullOrWhiteSpace(builder.Database))
+                throw new InvalidOperationException(invalid);
+        }
+        catch (Exception exception) when (exception is ArgumentException or FormatException or KeyNotFoundException or NotSupportedException)
+        {
+            // Not chained: the parser's message can quote part of the value.
+            throw new InvalidOperationException(invalid);
+        }
+        return value;
     }
 
     private static OllamaOptions ReadOllamaOptions(IConfigurationSection section)

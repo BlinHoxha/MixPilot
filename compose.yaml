@@ -1,18 +1,23 @@
+# Local-development PostgreSQL example. It is NOT used by the tests, CI, Start-Local.ps1 or Test-Postgres.ps1.
+# No password is stored here. Set MIXPILOT_DEV_POSTGRES_PASSWORD in your shell first, then point the API at it:
+#   dotnet user-secrets set "ConnectionStrings:MixPilot" "Host=127.0.0.1;Port=55436;Database=mixpilot_dev;Username=mixpilot_dev;Password=<your password>" --project src/MixPilot.Api
+# Port, database, user and volume differ from the repository's earlier defaults (5432, mixpilot, mixpilot-postgres),
+# so this file never attaches to an existing local database or its data volume.
 services:
   postgres:
     image: postgres:17
     environment:
-      POSTGRES_DB: mixpilot
-      POSTGRES_USER: mixpilot
-      POSTGRES_PASSWORD: mixpilot_dev
+      POSTGRES_DB: mixpilot_dev
+      POSTGRES_USER: mixpilot_dev
+      POSTGRES_PASSWORD: ${MIXPILOT_DEV_POSTGRES_PASSWORD:?Set MIXPILOT_DEV_POSTGRES_PASSWORD in your shell; it is not stored in this file}
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:${MIXPILOT_DEV_POSTGRES_PORT:-55436}:5432"
     volumes:
-      - mixpilot-postgres:/var/lib/postgresql/data
+      - mixpilot-dev-postgres:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U mixpilot -d mixpilot"]
+      test: ["CMD-SHELL", "pg_isready -U mixpilot_dev -d mixpilot_dev"]
       interval: 5s
       timeout: 5s
       retries: 10
 volumes:
-  mixpilot-postgres:
+  mixpilot-dev-postgres:

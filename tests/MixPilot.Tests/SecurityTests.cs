@@ -61,6 +61,8 @@ public sealed class SecurityTests
         {
             builder.UseEnvironment("Production");
             builder.UseSetting("Authentication:UseDevelopmentIdentity", "true");
+            // Placeholder so the failure under test is the identity guard, not the (separate) database configuration check.
+            builder.UseSetting("ConnectionStrings:MixPilot", "Host=security-test.invalid;Port=1;Database=security-test-only;Username=security-test");
         });
         var exception = Assert.Throws<InvalidOperationException>(() => factory.CreateClient());
         Assert.Contains("development identity", exception.Message, StringComparison.OrdinalIgnoreCase);

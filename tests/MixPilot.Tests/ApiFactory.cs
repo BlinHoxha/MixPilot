@@ -36,6 +36,8 @@ public sealed class ApiFactory : WebApplicationFactory<Api.Program>
     {
         builder.UseEnvironment("Development");
         builder.UseSetting("Jobs:Enabled", "false");
+        // Placeholder only: the DbContext is replaced with SQLite below, so this value is never used to connect.
+        builder.UseSetting("ConnectionStrings:MixPilot", "Host=api-factory.invalid;Port=1;Database=api-factory-only;Username=api-factory");
         builder.ConfigureLogging(logging => logging.ClearProviders());
         builder.ConfigureTestServices(services =>
         {
