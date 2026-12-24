@@ -18,10 +18,22 @@ public sealed class MixPilotDbContext(DbContextOptions<MixPilotDbContext> option
     public DbSet<DjSet> Sets => Set<DjSet>();
     public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
     public DbSet<SetGenerationJob> SetGenerationJobs => Set<SetGenerationJob>();
+    public DbSet<Account> Accounts => Set<Account>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
         base.OnModelCreating(model);
+        model.Entity<Account>(b =>
+        {
+            b.HasKey(a => a.Id);
+            b.Property(a => a.OwnerKey).HasMaxLength(64).IsRequired();
+            b.Property(a => a.Issuer).HasMaxLength(500).IsRequired();
+            b.Property(a => a.Subject).HasMaxLength(255).IsRequired();
+            b.Property(a => a.Status).HasMaxLength(16).IsRequired();
+            b.Property(a => a.Plan).HasMaxLength(16).IsRequired();
+            b.HasIndex(a => a.OwnerKey).IsUnique();
+            b.HasIndex(a => new { a.Issuer, a.Subject }).IsUnique();
+        });
         ConfigureOwned(model.Entity<Track>());
         ConfigureOwned(model.Entity<Collection>());
         ConfigureOwned(model.Entity<EnergyProfile>());

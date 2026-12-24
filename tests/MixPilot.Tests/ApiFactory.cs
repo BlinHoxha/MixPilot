@@ -17,6 +17,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MixPilot.Infrastructure;
 using MixPilot.Application.Abstractions.Identity;
+using MixPilot.Domain;
 
 namespace MixPilot.Tests;
 
@@ -45,11 +46,39 @@ public sealed class ApiFactory : WebApplicationFactory<Api.Program>
             services.RemoveAll<DbContextOptions<MixPilotDbContext>>(); services.RemoveAll<MixPilotDbContext>();
             services.AddDbContext<MixPilotDbContext>(o => o.UseSqlite(connectionString).ReplaceService<IModelCustomizer, SqliteTestModelCustomizer>());
             services.AddAuthentication("Test").AddScheme<AuthenticationSchemeOptions, TestAuthentication>("Test", _ => { });
+            services.RemoveAll<Api.IAccountProvisioner>();
+            services.AddScoped<Api.IAccountProvisioner, TestAccountProvisioner>();
             configureServices?.Invoke(services);
         });
     }
+    public DbContextOptions<MixPilotDbContext> SqliteOptions() => new DbContextOptionsBuilder<MixPilotDbContext>().UseSqlite(connectionString)
+        .ReplaceService<IModelCustomizer, SqliteTestModelCustomizer>().Options;
+    // A context for account administration in tests: accounts are not owner-scoped, so the owner key is never read.
+    public MixPilotDbContext AccountsContext() => new(SqliteOptions(), new TestUser("accounts-admin"));
+    public Account EnsureAccount(string subject)
+    {
+        using var db = AccountsContext();
+        db.Database.EnsureCreated();
+        var existing = db.Accounts.SingleOrDefault(a => a.Issuer == "test-issuer" && a.Subject == subject);
+        if (existing is not null) return existing;
+        var account = new Account
+        {
+            Id = Guid.NewGuid(), OwnerKey = AccountKeys.LegacyOwnerKey("test-issuer", subject), Issuer = "test-issuer",
+            Subject = subject, EmailVerifiedAt = DateTimeOffset.UtcNow
+        };
+        db.Accounts.Add(account);
+        db.SaveChanges();
+        return account;
+    }
+    public void SetAccountStatus(string subject, string status)
+    {
+        using var db = AccountsContext();
+        db.Accounts.Single(a => a.Issuer == "test-issuer" && a.Subject == subject).Status = status;
+        db.SaveChanges();
+    }
     public MixPilotDbContext OwnerContext(string subject)
     {
+        EnsureAccount(subject);
         var ownerKey = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
             JsonSerializer.Serialize(new[] { "test-issuer", subject }))));
         var options = new DbContextOptionsBuilder<MixPilotDbContext>().UseSqlite(connectionString)
@@ -89,7 +118,26 @@ public sealed class TestAuthentication(IOptionsMonitor<AuthenticationSchemeOptio
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
         if (!Request.Headers.TryGetValue("X-Test-Subject", out var subject)) return Task.FromResult(AuthenticateResult.NoResult());
-        var principal = new ClaimsPrincipal(new ClaimsIdentity([new("sub", subject.ToString()), new("iss", "test-issuer")], Scheme.Name));
+        var claims = new List<Claim> { new("sub", subject.ToString()), new("iss", "test-issuer") };
+        // Email evidence mimics a provider's signed claims; X-Test-Email: none omits it, X-Test-Email-Verified overrides the flag.
+        string email = Request.Headers.TryGetValue("X-Test-Email", out var e) ? e.ToString() : subject + "@test.invalid";
+        if (email != "none") claims.Add(new("email", email));
+        claims.Add(new("email_verified", Request.Headers.TryGetValue("X-Test-Email-Verified", out var v) ? v.ToString() : "true"));
+        var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, Scheme.Name));
         return Task.FromResult(AuthenticateResult.Success(new(principal, Scheme.Name)));
+    }
+}
+
+// Test accounts use the legacy key formula so OwnerContext(subject) keeps addressing the same data. Requests without the test header
+// (for example JWT requests) are never provisioned; X-Test-Account: none leaves a test subject without an account.
+public sealed class TestAccountProvisioner(MixPilot.Application.Abstractions.Persistence.IAccountStore store) : Api.IAccountProvisioner
+{
+    public async Task Ensure(ClaimsPrincipal user, Microsoft.AspNetCore.Http.HttpRequest request, CancellationToken ct)
+    {
+        if (!request.Headers.ContainsKey("X-Test-Subject") || request.Headers["X-Test-Account"] == "none") return;
+        string issuer = user.FindFirstValue("iss")!, subject = user.FindFirstValue("sub")!;
+        if (await store.FindByIdentity(issuer, subject, ct) is not null) return;
+        var now = DateTimeOffset.UtcNow;
+        await store.Create(issuer, subject, AccountKeys.LegacyOwnerKey(issuer, subject), now, now, ct);
     }
 }

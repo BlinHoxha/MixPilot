@@ -38,20 +38,25 @@ public sealed class SecurityTests
             Assert.False(string.IsNullOrWhiteSpace(problem["title"]?.GetValue<string>()));
         }
     }
-    private static HttpCurrentUser User(string issuer, string subject) => new(new HttpContextAccessor
+    [Fact]
+    public void Owner_key_comes_only_from_the_resolved_account()
     {
-        HttpContext = new DefaultHttpContext
-        {
-            User = new ClaimsPrincipal(new ClaimsIdentity([new("iss", issuer), new("sub", subject)], "test"))
-        }
-    });
+        var context = new AccountContext();
+        var user = new HttpCurrentUser(context);
+        Assert.Equal("account_required", Assert.Throws<RuleViolation>(() => user.OwnerKey).Code);
+        var account = new Account { Id = Guid.NewGuid(), OwnerKey = AccountKeys.NewOwnerKey(), Issuer = "issuer-a", Subject = "same-user" };
+        context.Set(account);
+        Assert.Equal(account.OwnerKey, user.OwnerKey);
+        Assert.True(AccountKeys.IsOwnerKey(user.OwnerKey));
+        Assert.NotEqual(AccountKeys.LegacyOwnerKey("issuer-a", "same-user"), user.OwnerKey);
+    }
 
     [Fact]
-    public void Subject_ids_are_namespaced_by_the_validated_issuer()
+    public void Legacy_owner_keys_are_namespaced_by_issuer_and_stay_uppercase_hex()
     {
-        Assert.NotEqual(User("issuer-a", "same-user").OwnerKey, User("issuer-b", "same-user").OwnerKey);
-        Assert.Equal(User("issuer-a", "same-user").OwnerKey, User("issuer-a", "same-user").OwnerKey);
-        Assert.Throws<RuleViolation>(() => new HttpCurrentUser(new HttpContextAccessor { HttpContext = null }).OwnerKey);
+        Assert.NotEqual(AccountKeys.LegacyOwnerKey("issuer-a", "same-user"), AccountKeys.LegacyOwnerKey("issuer-b", "same-user"));
+        Assert.Equal(AccountKeys.LegacyOwnerKey("issuer-a", "same-user"), AccountKeys.LegacyOwnerKey("issuer-a", "same-user"));
+        Assert.True(AccountKeys.IsOwnerKey(AccountKeys.LegacyOwnerKey("issuer-a", "same-user")));
     }
 
     [Fact]

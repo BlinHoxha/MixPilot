@@ -10,19 +10,11 @@ using MixPilot.Domain;
 
 namespace MixPilot.Api;
 
-public sealed class HttpCurrentUser(IHttpContextAccessor accessor) : ICurrentUser
+// The owner key is the stable, opaque key of the caller's active account, resolved by AccountMiddleware; it is never derived from claims.
+public sealed class HttpCurrentUser(AccountContext account) : ICurrentUser
 {
-    public string OwnerKey
-    {
-        get
-        {
-            var user = accessor.HttpContext?.User;
-            string? subject = user?.FindFirstValue("sub"), issuer = user?.FindFirstValue("iss");
-            if (user?.Identity?.IsAuthenticated != true || string.IsNullOrWhiteSpace(subject) || string.IsNullOrWhiteSpace(issuer))
-                throw new RuleViolation("authentication_required", "An authenticated subject and issuer are required.", 401);
-            return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new[] { issuer, subject }))));
-        }
-    }
+    public string OwnerKey => account.OwnerKey
+        ?? throw new RuleViolation("account_required", "An active account is required for this request.", 403);
 }
 
 public sealed class JobOwnerContext(IHttpContextAccessor accessor)
@@ -53,7 +45,8 @@ public sealed class DevelopmentAuthenticationHandler(IOptionsMonitor<Authenticat
 {
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
-        var principal = new ClaimsPrincipal(new ClaimsIdentity([new("sub", "local-dj"), new("iss", "mixpilot-development")], Scheme.Name));
+        var principal = new ClaimsPrincipal(new ClaimsIdentity([new("sub", "local-dj"), new("iss", "mixpilot-development"),
+            new("email", "local-dj@localhost.invalid"), new("email_verified", "true")], Scheme.Name));
         return Task.FromResult(AuthenticateResult.Success(new(principal, Scheme.Name)));
     }
 }

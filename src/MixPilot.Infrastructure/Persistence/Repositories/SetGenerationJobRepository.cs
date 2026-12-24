@@ -77,6 +77,7 @@ public sealed class SetGenerationJobRepository(MixPilotDbContext context) : ISet
 
 // The claim is the only cross-owner operation. It reads an id and owner key under a database
 // row lock; all job content and set access then runs in a fresh owner-scoped request context.
+// Only jobs of active accounts are claimed: jobs of suspended, pending-deletion or deleted accounts stay untouched.
 public sealed class JobClaimRepository(MixPilotDbContext context) : IJobClaimRepository
 {
     public async Task<JobClaim?> ClaimNext(DateTimeOffset now, CancellationToken ct)
@@ -92,7 +93,8 @@ public sealed class JobClaimRepository(MixPilotDbContext context) : IJobClaimRep
             select.CommandText = """
                 SELECT "Id", "OwnerKey", "Attempts", "CancelRequested"
                 FROM "SetGenerationJobs"
-                WHERE "Status" = 'queued' OR ("Status" = 'running' AND "LeaseExpiresAt" <= @now)
+                WHERE ("Status" = 'queued' OR ("Status" = 'running' AND "LeaseExpiresAt" <= @now))
+                  AND EXISTS (SELECT 1 FROM "Accounts" WHERE "Accounts"."OwnerKey" = "SetGenerationJobs"."OwnerKey" AND "Accounts"."Status" = 'active')
                 ORDER BY "CreatedAt", "Id"
                 LIMIT 1
                 """ + (context.Database.IsNpgsql() ? " FOR UPDATE SKIP LOCKED" : "");

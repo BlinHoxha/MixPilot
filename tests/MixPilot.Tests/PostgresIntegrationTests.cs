@@ -20,7 +20,11 @@ public sealed class PostgresIntegrationTests : IAsyncLifetime
     private readonly CancellationTokenSource timeout = new(TimeSpan.FromSeconds(25));
     private CancellationToken Ct => timeout.Token;
 
-    public Task InitializeAsync() => fixture.InitializeAsync();
+    public async Task InitializeAsync()
+    {
+        await fixture.InitializeAsync();
+        await fixture.EnsureAccountsAsync(Owner, Other);
+    }
     public async Task DisposeAsync()
     {
         try { await fixture.DisposeAsync(); }
@@ -32,7 +36,7 @@ public sealed class PostgresIntegrationTests : IAsyncLifetime
     {
         await using var db = fixture.Create(Owner);
         var expected = db.Database.GetMigrations().ToArray();
-        Assert.Equal(6, expected.Length);
+        Assert.Equal(7, expected.Length);
         Assert.Equal(expected, (await db.Database.GetAppliedMigrationsAsync(Ct)).ToArray());
         Assert.False(db.Database.HasPendingModelChanges());
         await db.Database.OpenConnectionAsync(Ct);
@@ -42,7 +46,7 @@ public sealed class PostgresIntegrationTests : IAsyncLifetime
         await using var reader = await command.ExecuteReaderAsync(Ct);
         var tables = new List<string>();
         while (await reader.ReadAsync(Ct)) tables.Add(reader.GetString(0));
-        foreach (var table in new[] { "Tracks", "SetVersion", "IdempotencyRecords", "SetGenerationJobs" })
+        foreach (var table in new[] { "Tracks", "SetVersion", "IdempotencyRecords", "SetGenerationJobs", "Accounts" })
             Assert.Contains(table, tables);
         await reader.DisposeAsync();
         command.CommandText = "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'Tracks'";

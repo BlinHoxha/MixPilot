@@ -59,6 +59,20 @@ public sealed class PostgresFixture : IAsyncLifetime
             .UseNpgsql(connectionString, options => options.CommandTimeout(10)).AddInterceptors(interceptors).Options,
         new TestUser(ownerKey));
 
+    public DbContextOptions<MixPilotDbContext> Options() => new DbContextOptionsBuilder<MixPilotDbContext>()
+        .UseNpgsql(connectionString, options => options.CommandTimeout(10)).Options;
+
+    // Jobs are only claimed for active accounts, so tests that seed jobs for an owner key first give that owner an active account.
+    public async Task EnsureAccountsAsync(params string[] ownerKeys)
+    {
+        if (!created) return;
+        await using var db = Create("account-admin");
+        foreach (var key in ownerKeys)
+            if (!await db.Accounts.AnyAsync(a => a.OwnerKey == key))
+                db.Accounts.Add(new MixPilot.Domain.Account { Id = Guid.NewGuid(), OwnerKey = key, Issuer = "postgres-test", Subject = key, EmailVerifiedAt = DateTimeOffset.UtcNow });
+        await db.SaveChangesAsync();
+    }
+
     public async Task DisposeAsync()
     {
         if (!created) return;

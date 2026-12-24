@@ -34,6 +34,8 @@ public static class DependencyInjection
         services.AddScoped<ISetGenerationJobRepository, SetGenerationJobRepository>();
         services.AddScoped<IJobClaimRepository, JobClaimRepository>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
+        services.AddScoped<IAccountStore, AccountStore>();
+        services.AddScoped<IAccountService, AccountService>();
         services.AddScoped<ITrackService, TrackService>();
         services.AddScoped<ILiveService, LiveService>();
         services.AddScoped<ICollectionService, CollectionService>();

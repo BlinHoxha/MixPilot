@@ -15,6 +15,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 1_048_576);
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<JobOwnerContext>();
+builder.Services.AddScoped<AccountContext>();
 builder.Services.AddScoped<HttpCurrentUser>();
 builder.Services.AddScoped<ICurrentUser, ScopedCurrentUser>();
 builder.Services.AddMixPilot(builder.Configuration);
@@ -23,6 +24,7 @@ if (builder.Configuration.GetValue("Jobs:Enabled", true)) builder.Services.AddHo
 bool developmentIdentity = builder.Configuration.GetValue<bool>("Authentication:UseDevelopmentIdentity");
 if (developmentIdentity && !builder.Environment.IsDevelopment())
     throw new InvalidOperationException("The development identity is permitted only in Development.");
+if (developmentIdentity) builder.Services.AddScoped<IAccountProvisioner, DevelopmentAccountProvisioner>();
 if (developmentIdentity)
     builder.Services.AddAuthentication("Development").AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, DevelopmentAuthenticationHandler>("Development", _ => { });
 else
@@ -121,6 +123,7 @@ if (!app.Environment.IsDevelopment()) { app.UseHsts(); app.UseHttpsRedirection()
 app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseMiddleware<AccountMiddleware>();
 if (app.Environment.IsDevelopment()) { app.UseSwagger(); app.UseSwaggerUI(); }
 app.MapControllers();
 app.MapHealthChecks("/health/live", new() { Predicate = _ => false }).AllowAnonymous();
